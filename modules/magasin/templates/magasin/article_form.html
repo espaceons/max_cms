@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if is_create %}Nouvel article - Magasin{% else %}Modifier l'article - Magasin{% endif %} - EduGest CMS
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 m-0">
+            {% if is_create %}Nouvel article{% else %}Modifier l'article : {{ article.name }}{% endif %}
+        </h1>
+        <p class="text-muted small mb-0">
+            Renseignez les informations de l'article, son prix unitaire en TND et son seuil d'alerte.
+        </p>
+    </div>
+    <a href="{% url 'magasin:list' %}" class="btn btn-outline-secondary">Retour au stock</a>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-4">
+        <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger">
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="row g-3">
+                {% if form.institution %}
+                <div class="col-md-6">
+                    <label for="{{ form.institution.id_for_label }}" class="form-label">
+                        {{ form.institution.label }}
+                    </label>
+                    {{ form.institution }}
+                    {% for error in form.institution.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <div class="col-md-6">
+                    <label for="{{ form.sku.id_for_label }}" class="form-label">
+                        {{ form.sku.label }} *
+                    </label>
+                    {{ form.sku }}
+                    {% for error in form.sku.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form.name.id_for_label }}" class="form-label">
+                        {{ form.name.label }} *
+                    </label>
+                    {{ form.name }}
+                    {% for error in form.name.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form.category.id_for_label }}" class="form-label">
+                        {{ form.category.label }}
+                    </label>
+                    {{ form.category }}
+                    {% for error in form.category.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form.unit.id_for_label }}" class="form-label">
+                        {{ form.unit.label }}
+                    </label>
+                    {{ form.unit }}
+                    {% for error in form.unit.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form.unit_price_tnd.id_for_label }}" class="form-label">
+                        {{ form.unit_price_tnd.label }}
+                    </label>
+                    {{ form.unit_price_tnd }}
+                    {% for error in form.unit_price_tnd.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form.min_stock_threshold.id_for_label }}" class="form-label">
+                        {{ form.min_stock_threshold.label }}
+                    </label>
+                    {{ form.min_stock_threshold }}
+                    {% for error in form.min_stock_threshold.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form.quantity_in_stock.id_for_label }}" class="form-label">
+                        {{ form.quantity_in_stock.label }}
+                    </label>
+                    {{ form.quantity_in_stock }}
+                    {% for error in form.quantity_in_stock.errors %}
+                        <div class="text-danger small mt-1">{{ error }}</div>
+                    {% endfor %}
+                </div>
+
+                <div class="col-md-6 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        {{ form.is_active }}
+                        <label for="{{ form.is_active.id_for_label }}" class="form-check-label">
+                            {{ form.is_active.label }}
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2 mt-4">
+                <a href="{% url 'magasin:list' %}" class="btn btn-outline-secondary">Annuler</a>
+                <button type="submit" class="btn btn-primary px-4">
+                    {% if is_create %}Enregistrer l'article{% else %}Mettre à jour{% endif %}
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

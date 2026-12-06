@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block title %}EduGest CMS - Plateforme de gestion pour établissements{% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-3 border shadow-sm overflow-hidden">
+    <nav class="navbar navbar-expand bg-dark navbar-dark px-4 py-3">
+        <div class="container-fluid px-0 d-flex justify-content-between align-items-center">
+            <a class="navbar-brand fw-bold m-0" href="{% url 'core:landing' %}">EduGest CMS</a>
+            <div class="d-flex align-items-center gap-2">
+                <a href="#modules" class="btn btn-outline-light btn-sm">Modules</a>
+                <a href="#contact" class="btn btn-outline-light btn-sm">Contact / Démo</a>
+                <a href="{% url 'accounts:login' %}" class="btn btn-primary btn-sm">Connexion</a>
+            </div>
+        </div>
+    </nav>
+
+    <header class="bg-white border-bottom py-5">
+        <div class="container py-3">
+            <div class="row align-items-center g-4">
+                <div class="col-lg-7">
+                    <span class="badge text-bg-primary mb-3">CMS Multi-Établissements</span>
+                    <h1 class="display-5 fw-bold mb-3">
+                        Pilotez vos centres de formation et écoles privées depuis une plateforme unique
+                    </h1>
+                    <p class="lead text-muted mb-4">
+                        Activez uniquement les modules utiles à chaque établissement, attribuez des droits précis
+                        par compte et centralisez la gestion quotidienne sans complexité inutile.
+                    </p>
+                    <div class="d-grid d-sm-flex flex-sm-wrap align-items-center gap-2">
+                        <a href="{% url 'accounts:login' %}" class="btn btn-primary btn-lg px-4">
+                            Accéder à mon espace
+                        </a>
+                        <form method="post" action="{% url 'core:demo_access' %}" class="m-0">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-warning btn-lg px-4 w-100 fw-semibold text-dark">
+                                Essayer la démo
+                            </button>
+                        </form>
+                        <a href="#contact" class="btn btn-outline-secondary btn-lg px-4">
+                            Demander une démo
+                        </a>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="card border-0 shadow-sm bg-dark text-white">
+                        <div class="card-body p-4">
+                            <h2 class="h5 mb-3">Architecture modulaire</h2>
+                            <ul class="list-unstyled mb-0 small d-grid gap-2">
+                                <li>✓ Paramétrage des modules par le Super Admin</li>
+                                <li>✓ Comptes et rôles isolés par établissement</li>
+                                <li>✓ Modules activables : Étudiants, Finances, RH, Bibliothèque, Impression, Magasin</li>
+                                <li>✓ Évolutif et prêt pour vos futures intégrations</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <section id="modules" class="py-5 bg-light">
+        <div class="container">
+            <div class="mb-4">
+                <h2 class="h3 fw-bold">Fonctionnalités clés</h2>
+                <p class="text-muted">Une base modulaire pensée pour évoluer au rythme de chaque établissement.</p>
+            </div>
+
+            <div class="row g-4">
+                {% for item in features %}
+                <div class="col-md-6 col-lg-3">
+                    <div class="card h-100 border-0 shadow-sm">
+                        <div class="card-body p-4">
+                            <h3 class="h6 fw-bold mb-2">{{ item.title }}</h3>
+                            <p class="text-muted small mb-0">{{ item.description }}</p>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <section id="contact" class="py-5 bg-white border-top">
+        <div class="container">
+            <div class="row justify-content-center">
+                <div class="col-lg-8">
+                    <div class="mb-4 text-center">
+                        <h2 class="h3 fw-bold">Demander une démonstration</h2>
+                        <p class="text-muted mb-0">
+                            Laissez vos coordonnées pour découvrir la plateforme adaptée à votre établissement.
+                        </p>
+                    </div>
+
+                    <div class="card border-0 shadow-sm bg-light">
+                        <div class="card-body p-4">
+                            <form method="post" action="{% url 'core:landing' %}#contact" novalidate>
+                                {% csrf_token %}
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label for="{{ demo_form.full_name.id_for_label }}" class="form-label">
+                                            {{ demo_form.full_name.label }} *
+                                        </label>
+                                        {{ demo_form.full_name }}
+                                        {% for error in demo_form.full_name.errors %}
+                                            <div class="text-danger small mt-1">{{ error }}</div>
+                                        {% endfor %}
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label for="{{ demo_form.institution_name.id_for_label }}" class="form-label">
+                                            {{ demo_form.institution_name.label }} *
+                                        </label>
+                                        {{ demo_form.institution_name }}
+                                        {% for error in demo_form.institution_name.errors %}
+                                            <div class="text-danger small mt-1">{{ error }}</div>
+                                        {% endfor %}
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label for="{{ demo_form.phone.id_for_label }}" class="form-label">
+                                            {{ demo_form.phone.label }} *
+                                        </label>
+                                        {{ demo_form.phone }}
+                                        {% for error in demo_form.phone.errors %}
+                                            <div class="text-danger small mt-1">{{ error }}</div>
+                                        {% endfor %}
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label for="{{ demo_form.email.id_for_label }}" class="form-label">
+                                            {{ demo_form.email.label }}
+                                        </label>
+                                        {{ demo_form.email }}
+                                        {% for error in demo_form.email.errors %}
+                                            <div class="text-danger small mt-1">{{ error }}</div>
+                                        {% endfor %}
+                                    </div>
+
+                                    <div class="col-12">
+                                        <label for="{{ demo_form.message.id_for_label }}" class="form-label">
+                                            {{ demo_form.message.label }}
+                                        </label>
+                                        {{ demo_form.message }}
+                                        {% for error in demo_form.message.errors %}
+                                            <div class="text-danger small mt-1">{{ error }}</div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-content-end mt-4">
+                                    <button type="submit" class="btn btn-primary px-4">Envoyer la demande</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer class="bg-white border-top px-4 py-3">
+        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center small text-muted gap-2">
+            <span>EduGest CMS</span>
+            <a href="{% url 'accounts:login' %}" class="text-decoration-none">Connexion à la plateforme</a>
+        </div>
+    </footer>
+</div>
+{% endblock %}

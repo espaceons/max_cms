@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Rôles et fonctionnalités - EduGest CMS{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">Rôles &amp; fonctionnalités</h1>
+    <a href="{% url 'accounts:role_create' %}" class="btn btn-primary">+ Nouveau rôle</a>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Rôle</th>
+                    <th>Code</th>
+                    <th>Établissement</th>
+                    <th>Fonctionnalités actives</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in roles %}
+                <tr>
+                    <td class="fw-semibold">{{ r.name }}</td>
+                    <td><code>{{ r.code }}</code></td>
+                    <td>{{ r.institution.name }}</td>
+                    <td class="small">
+                        {% if r.can_manage_students %}<span class="badge text-bg-light border me-1">Étudiants</span>{% endif %}
+                        {% if r.can_manage_finance %}<span class="badge text-bg-light border me-1">Finances</span>{% endif %}
+                        {% if r.can_manage_hr %}<span class="badge text-bg-light border me-1">Personnel</span>{% endif %}
+                        {% if r.can_manage_library %}<span class="badge text-bg-light border me-1">Bibliothèque</span>{% endif %}
+                        {% if r.can_request_print %}<span class="badge text-bg-light border me-1">Demande impression</span>{% endif %}
+                        {% if r.can_process_print %}<span class="badge text-bg-light border me-1">Traitement impression</span>{% endif %}
+                        {% if r.can_manage_magasin %}<span class="badge text-bg-light border me-1">Magasin</span>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        <a href="{% url 'accounts:role_update' r.pk %}" class="btn btn-sm btn-outline-primary">Modifier</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucun rôle configuré.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

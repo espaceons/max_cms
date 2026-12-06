@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Liste des comptes - EduGest CMS{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 m-0">Comptes utilisateurs</h1>
+    <div class="d-flex flex-wrap gap-2">
+        {% if user.is_super_admin or user.is_superuser %}
+            <a href="{% url 'accounts:principal_admin_create' %}" class="btn btn-outline-primary">
+                + Admin / Compte Démo
+            </a>
+        {% endif %}
+        <a href="{% url 'accounts:user_create' %}" class="btn btn-primary">+ Nouveau compte</a>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Utilisateur</th>
+                    <th>Nom complet</th>
+                    <th>Établissement</th>
+                    <th>Rôle</th>
+                    <th>Statut</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in users %}
+                <tr>
+                    <td class="fw-semibold">{{ u.username }}</td>
+                    <td>{{ u.get_full_name|default:"-" }}</td>
+                    <td>
+                        {% if u.is_super_admin or u.is_superuser %}
+                            <span class="badge text-bg-dark">Super Admin</span>
+                        {% else %}
+                            {{ u.institution.name|default:"Non rattaché" }}
+                        {% endif %}
+                    </td>
+                    <td>{{ u.role.name|default:"-" }}</td>
+                    <td>
+                        {% if u.is_demo %}
+                            <span class="badge text-bg-warning text-dark me-1">Démo</span>
+                            {% if u.demo_expires_at %}
+                                <small class="text-muted me-1">exp. {{ u.demo_expires_at|date:"d/m/Y" }}</small>
+                            {% endif %}
+                        {% endif %}
+
+                        {% if u.is_active %}
+                            <span class="badge text-bg-success">Actif</span>
+                        {% else %}
+                            <span class="badge text-bg-secondary">Inactif</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucun compte trouvé.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

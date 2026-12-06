@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}Établissements - Super Admin{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 m-0">Établissements &amp; modules</h1>
+    <a href="{% url 'core:institution_create' %}" class="btn btn-primary">+ Nouvel établissement</a>
+</div>
+
+<div class="card shadow-sm border-0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Établissement</th>
+                    <th>État</th>
+                    <th>Modules actifs</th>
+                    <th>Comptes / Rôles</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inst in institutions %}
+                <tr>
+                    <td class="fw-semibold">{{ inst.name }}</td>
+                    <td>
+                        {% if inst.is_active %}
+                            <span class="badge text-bg-success">Actif</span>
+                        {% else %}
+                            <span class="badge text-bg-danger">Suspendu</span>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        {% if inst.enable_students %}<span class="badge text-bg-primary me-1">Étudiants</span>{% endif %}
+                        {% if inst.enable_finance %}<span class="badge text-bg-primary me-1">Finances</span>{% endif %}
+                        {% if inst.enable_hr %}<span class="badge text-bg-primary me-1">Personnel</span>{% endif %}
+                        {% if inst.enable_library %}<span class="badge text-bg-primary me-1">Bibliothèque</span>{% endif %}
+                        {% if inst.enable_print_service %}<span class="badge text-bg-primary me-1">Impression</span>{% endif %}
+                        {% if inst.enable_magasin %}<span class="badge text-bg-primary me-1">Magasin</span>{% endif %}
+                    </td>
+                    <td class="small text-muted">{{ inst.users_count }} comptes / {{ inst.roles_count }} rôles</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'core:institution_update' inst.pk %}" class="btn btn-sm btn-outline-primary">Modules</a>
+                        <form method="post" action="{% url 'core:institution_toggle' inst.pk %}" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                {% if inst.is_active %}Suspendre{% else %}Activer{% endif %}
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">Aucun établissement enregistré.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

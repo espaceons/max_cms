@@ -1,0 +1,48 @@
+{% if user.is_authenticated %}
+<aside class="offcanvas-lg offcanvas-start bg-white border-end min-vh-100" tabindex="-1" id="cmsSidebar"
+       aria-labelledby="cmsSidebarLabel" style="width: 260px;">
+    <div class="offcanvas-header border-bottom d-lg-none">
+        <h5 class="offcanvas-title" id="cmsSidebarLabel">Navigation</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#cmsSidebar"></button>
+    </div>
+
+    <div class="offcanvas-body p-3 d-flex flex-column gap-4">
+        {% if cms_admin_items %}
+            <div>
+                <div class="text-uppercase text-muted fw-semibold small mb-2 px-2">
+                    Administration &amp; Accès
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for item in cms_admin_items %}
+                        <a href="{{ item.url }}"
+                        class="list-group-item list-group-item-action d-flex justify-content-between align-items-center rounded mb-1 {% if item.is_active %}active fw-semibold{% endif %}">
+                            <span>{{ item.label }}</span>
+                            {% if item.key == "demo_requests" and pending_demo_count %}
+                                <span class="badge {% if item.is_active %}text-bg-light text-dark{% else %}text-bg-warning text-dark{% endif %}">
+                                    {{ pending_demo_count }}
+                                </span>
+                            {% endif %}
+                        </a>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+
+        <div>
+            <div class="text-uppercase text-muted fw-semibold small mb-2 px-2">
+                Modules actifs
+            </div>
+            <div class="list-group list-group-flush">
+                {% for item in cms_module_items %}
+                    <a href="{{ item.url }}"
+                       class="list-group-item list-group-item-action rounded mb-1 {% if item.is_active %}active fw-semibold{% endif %}">
+                        {{ item.label }}
+                    </a>
+                {% empty %}
+                    <div class="text-muted small px-2 py-1">Aucun module actif pour ce compte.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</aside>
+{% endif %}

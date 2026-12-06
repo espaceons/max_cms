@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}Approvisionnements - Magasin - EduGest CMS{% endblock %}
+
+{% block content %}
+<!-- En-tête de la page des bons d'approvisionnement et navigation rapide -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 m-0">Bons d'approvisionnement</h1>
+        <p class="text-muted small mb-0">
+            Commandes fournisseurs, suivi des réceptions en stock et montants en TND.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'magasin:list' %}" class="btn btn-outline-secondary">Retour au stock</a>
+        <a href="{% url 'magasin:supplier_list' %}" class="btn btn-outline-dark">Fournisseurs</a>
+        <a href="{% url 'magasin:supply_order_create' %}" class="btn btn-primary">+ Nouveau bon</a>
+    </div>
+</div>
+
+<!-- Barre de recherche et filtre par statut de commande -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-6">
+                <input type="text" name="q" value="{{ query }}" class="form-control"
+                       placeholder="Rechercher par n° bon, fournisseur ou article...">
+            </div>
+            <div class="col-md-4">
+                <select name="status" class="form-select">
+                    <option value="">Tous les statuts</option>
+                    {% for code, label in status_choices %}
+                        <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2 justify-content-md-end">
+                <button type="submit" class="btn btn-dark w-100">Filtrer</button>
+                {% if query or status_filter %}
+                    <a href="{% url 'magasin:supply_order_list' %}" class="btn btn-outline-secondary">Reset</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Tableau récapitulatif des bons d'approvisionnement -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h2 class="h6 fw-bold m-0">Liste des commandes fournisseurs</h2>
+        <span class="badge text-bg-light text-dark border">{{ orders|length }} bon(s)</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>N° Bon</th>
+                    <th>Fournisseur</th>
+                    <th>Article</th>
+                    <th>Quantité</th>
+                    <th>P.U. / Total (TND)</th>
+                    <th>Date prévue</th>
+                    <th>Statut</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for order in orders %}
+                <tr>
+                    <td class="text-nowrap fw-semibold">{{ order.reference }}</td>
+                    <td class="small">{{ order.supplier.name }}</td>
+                    <td>
+                        <div class="fw-semibold">{{ order.article.sku }} · {{ order.article.name }}</div>
+                        {% if order.note %}
+                            <div class="small text-muted">{{ order.note }}</div>
+                        {% endif %}
+                    </td>
+                    <td class="text-nowrap fw-semibold">
+                        {{ order.ordered_quantity }} {{ order.article.get_unit_display }}
+                    </td>
+                    <td class="text-nowrap small">
+                        <div>{{ order.unit_price_tnd }} TND / u</div>
+                        <div class="fw-bold text-primary">{{ order.total_amount_tnd }} TND</div>
+                    </td>
+                    <td class="text-nowrap small text-muted">
+                        {{ order.expected_date|date:"d/m/Y"|default:"-" }}
+                    </td>
+                    <td>
+                        {% if order.status == "RECEIVED" %}
+                            <span class="badge text-bg-success">{{ order.get_status_display }}</span>
+                        {% elif order.status == "ORDERED" %}
+                            <span class="badge text-bg-primary">{{ order.get_status_display }}</span>
+                        {% elif order.status == "CANCELLED" %}
+                            <span class="badge text-bg-secondary">{{ order.get_status_display }}</span>
+                        {% else %}
+                            <span class="badge text-bg-warning text-dark">{{ order.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <!-- Actions POST protégées par CSRF uniquement pour les bons en attente -->
+                        {% if order.status == "DRAFT" or order.status == "ORDERED" %}
+                            <div class="d-inline-flex gap-1">
+                                <form method="post" action="{% url 'magasin:supply_order_receive' order.pk %}" class="m-0"
+                                      onsubmit="return confirm('Valider la réception en stock du bon « {{ order.reference|escapejs }} » ?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-success">Réceptionner</button>
+                                </form>
+                                <form method="post" action="{% url 'magasin:supply_order_cancel' order.pk %}" class="m-0"
+                                      onsubmit="return confirm('Annuler le bon « {{ order.reference|escapejs }} » ?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Annuler</button>
+                                </form>
+                            </div>
+                        {% elif order.status == "RECEIVED" and order.received_at %}
+                            <span class="small text-muted">Reçu le {{ order.received_at|date:"d/m/Y" }}</span>
+                        {% else %}
+                            <span class="small text-muted">-</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">
+                        Aucun bon d'approvisionnement enregistré.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Fournisseurs - Magasin - EduGest CMS{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 m-0">Fournisseurs du Magasin</h1>
+        <p class="text-muted small mb-0">
+            Répertoire des fournisseurs rattachés à l'établissement pour les entrées de stock et bons de livraison.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'magasin:list' %}" class="btn btn-outline-secondary">Retour au stock</a>
+        <a href="{% url 'magasin:supplier_create' %}" class="btn btn-primary">+ Nouveau fournisseur</a>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Fournisseur</th>
+                    <th>Téléphone</th>
+                    <th>E-mail</th>
+                    <th>Matricule fiscal</th>
+                    <th>Adresse</th>
+                    <th>État</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sup in suppliers %}
+                <tr>
+                    <td class="fw-semibold">{{ sup.name }}</td>
+                    <td class="text-nowrap small">{{ sup.phone|default:"-" }}</td>
+                    <td class="small">{{ sup.email|default:"-" }}</td>
+                    <td class="text-nowrap small text-muted">{{ sup.tax_id|default:"-" }}</td>
+                    <td class="small text-muted">{{ sup.address|default:"-" }}</td>
+                    <td>
+                        {% if sup.is_active %}
+                            <span class="badge text-bg-success">Actif</span>
+                        {% else %}
+                            <span class="badge text-bg-secondary">Inactif</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <a href="{% url 'magasin:supplier_update' sup.pk %}" class="btn btn-sm btn-outline-secondary">
+                            Modifier
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">
+                        Aucun fournisseur enregistré pour le moment.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

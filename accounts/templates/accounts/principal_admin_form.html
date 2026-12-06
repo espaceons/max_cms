@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Nouvel Administrateur / Compte Démo - EduGest CMS{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h1 class="h4 m-0">Créer un Administrateur d'établissement ou un Compte Démo</h1>
+                </div>
+                <p class="text-muted small mb-4">
+                    Le compte sera rattaché à l'établissement sélectionné avec le rôle <strong>Administrateur Établissement</strong>.
+                    Cochez <strong>Compte de démonstration</strong> pour créer un accès d'essai avec expiration optionnelle.
+                </p>
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">
+                        {% for error in form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+
+                    <div class="row g-3">
+                        {% for field in form %}
+                            <div class="{% if field.name == 'first_name' or field.name == 'last_name' or field.name == 'username' or field.name == 'email' %}col-md-6{% else %}col-12{% endif %}"
+                                 {% if field.name == 'demo_days' %}id="demoDaysWrapper"{% endif %}>
+                                {% if field.field.widget.input_type == "checkbox" %}
+                                    <div class="form-check pt-1">
+                                        {{ field }}
+                                        <label class="form-check-label fw-semibold" for="{{ field.id_for_label }}">
+                                            {{ field.label }}
+                                        </label>
+                                    </div>
+                                {% else %}
+                                    <label for="{{ field.id_for_label }}" class="form-label">
+                                        {{ field.label }}
+                                    </label>
+                                    {{ field }}
+                                {% endif %}
+
+                                {% if field.help_text %}
+                                    <div class="form-text">{{ field.help_text|safe }}</div>
+                                {% endif %}
+                                {% for error in field.errors %}
+                                    <div class="text-danger small mt-1">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-secondary">Annuler</a>
+                        <button type="submit" class="btn btn-primary px-4">Créer le compte</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('input[type="text"], input[type="email"], input[type="password"], input[type="number"], select, textarea').forEach(el => {
+    if (!el.classList.contains('form-control') && !el.classList.contains('form-select')) {
+        el.classList.add(el.tagName === 'SELECT' ? 'form-select' : 'form-control');
+    }
+});
+document.querySelectorAll('input[type="checkbox"]').forEach(el => {
+    el.classList.add('form-check-input');
+});
+
+const demoCheckbox = document.getElementById('id_is_demo');
+const demoDaysWrapper = document.getElementById('demoDaysWrapper');
+
+function toggleDemoDays() {
+    if (!demoCheckbox || !demoDaysWrapper) return;
+    demoDaysWrapper.style.display = demoCheckbox.checked ? '' : 'none';
+}
+
+if (demoCheckbox) {
+    demoCheckbox.addEventListener('change', toggleDemoDays);
+    toggleDemoDays();
+}
+</script>
+{% endblock %}
