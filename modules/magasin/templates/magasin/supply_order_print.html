@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Bon de commande {{ order.reference }} - Impression A4</title>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 14mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Tajawal', sans-serif;
+      color: #111827;
+      background-color: #f3f4f6;
+      margin: 0;
+      padding: 20px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .print-toolbar {
+      max-width: 210mm;
+      margin: 0 auto 16px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid #d1d5db;
+      background: #ffffff;
+      color: #111827;
+    }
+
+    .btn-primary {
+      background: #1d4ed8;
+      border-color: #1d4ed8;
+      color: #ffffff;
+    }
+
+    .sheet-a4 {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 14mm;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+    }
+
+    .doc-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #111827;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+
+    .doc-title {
+      margin: 0 0 4px 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    .doc-subtitle {
+      margin: 0;
+      color: #4b5563;
+      font-size: 12px;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid #d1d5db;
+    }
+
+    .status-draft { background: #f3f4f6; color: #374151; }
+    .status-ordered { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+    .status-partial { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    .status-received { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .status-cancelled { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .meta-box {
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fafafa;
+    }
+
+    .meta-box-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #6b7280;
+      margin-bottom: 6px;
+    }
+
+    .meta-line {
+      margin: 2px 0;
+      font-size: 12.5px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 14px;
+      font-size: 12px;
+    }
+
+    th, td {
+      border: 1px solid #d1d5db;
+      padding: 7px 8px;
+      vertical-align: middle;
+    }
+
+    th {
+      background: #f3f4f6;
+      font-weight: 700;
+      text-align: left;
+    }
+
+    .text-right { text-align: right; }
+    .text-center { text-align: center; }
+    .fw-bold { font-weight: 700; }
+    .text-muted { color: #6b7280; }
+
+    .totals-box {
+      margin-left: auto;
+      width: 310px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #f9fafb;
+      margin-bottom: 16px;
+    }
+
+    .totals-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+      font-size: 13px;
+    }
+
+    .totals-row.grand {
+      border-top: 1.5px solid #111827;
+      margin-top: 6px;
+      padding-top: 8px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .note-box {
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 24px;
+      font-size: 12px;
+    }
+
+    .signatures {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 14px;
+      margin-top: 24px;
+    }
+
+    .sig-box {
+      border: 1px dashed #9ca3af;
+      border-radius: 8px;
+      padding: 10px;
+      min-height: 78px;
+      font-size: 11.5px;
+      color: #4b5563;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+      .print-toolbar {
+        display: none !important;
+      }
+      .sheet-a4 {
+        width: 100%;
+        min-height: auto;
+        padding: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="print-toolbar">
+    <a href="{% url 'magasin:supply_order_list' %}" class="btn">&larr; Retour aux bons</a>
+    <button type="button" class="btn btn-primary" onclick="window.print();">Imprimer / Enregistrer PDF (A4)</button>
+  </div>
+
+  <div class="sheet-a4">
+    <!-- En-tête document -->
+    <div class="doc-header">
+      <div>
+        <h1 class="doc-title">BON DE COMMANDE FOURNISSEUR</h1>
+        <p class="doc-subtitle">
+          Référence : <strong>{{ order.reference }}</strong> ·
+          Établissement : <strong>{{ order.institution.name }}</strong>
+        </p>
+      </div>
+      <div class="text-right">
+        {% if order.status == "PARTIAL" %}
+          <span class="status-badge status-partial">{{ order.get_status_display }}</span>
+        {% elif order.status == "RECEIVED" %}
+          <span class="status-badge status-received">{{ order.get_status_display }}</span>
+        {% elif order.status == "ORDERED" %}
+          <span class="status-badge status-ordered">{{ order.get_status_display }}</span>
+        {% elif order.status == "CANCELLED" %}
+          <span class="status-badge status-cancelled">{{ order.get_status_display }}</span>
+        {% else %}
+          <span class="status-badge status-draft">{{ order.get_status_display }}</span>
+        {% endif %}
+        <div class="text-muted" style="font-size: 11px; margin-top: 5px;">
+          Édité le : {% now "d/m/Y H:i" %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Informations fournisseur et suivi réception -->
+    <div class="meta-grid">
+      <div class="meta-box">
+        <div class="meta-box-title">Fournisseur</div>
+        <div class="meta-line fw-bold">{{ order.supplier.name }}</div>
+        {% if order.supplier.tax_id %}
+          <div class="meta-line">Matricule fiscal : {{ order.supplier.tax_id }}</div>
+        {% endif %}
+        {% if order.supplier.phone %}
+          <div class="meta-line">Téléphone : {{ order.supplier.phone }}</div>
+        {% endif %}
+        {% if order.supplier.email %}
+          <div class="meta-line">E-mail : {{ order.supplier.email }}</div>
+        {% endif %}
+        {% if order.supplier.address %}
+          <div class="meta-line text-muted">{{ order.supplier.address }}</div>
+        {% endif %}
+      </div>
+
+      <div class="meta-box">
+        <div class="meta-box-title">Suivi de commande &amp; réception</div>
+        <div class="meta-line">Créé le : <strong>{{ order.created_at|date:"d/m/Y" }}</strong></div>
+        <div class="meta-line">Date prévue : <strong>{{ order.expected_date|date:"d/m/Y"|default:"Non précisée" }}</strong></div>
+        {% if order.received_at %}
+          <div class="meta-line">
+            Dernière réception : <strong>{{ order.received_at|date:"d/m/Y H:i" }}</strong>
+          </div>
+        {% endif %}
+        <div class="meta-line">Nombre de lignes : <strong>{{ order.lines_count }}</strong></div>
+      </div>
+    </div>
+
+    <!-- Tableau multi-lignes avec qté reçue et reliquat -->
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 34px;" class="text-center">#</th>
+          <th>Article (SKU &amp; Désignation)</th>
+          <th style="width: 78px;" class="text-right">Commandé</th>
+          <th style="width: 78px;" class="text-right">Qté reçue</th>
+          <th style="width: 78px;" class="text-right">Reliquat</th>
+          <th style="width: 96px;" class="text-right">PU (TND)</th>
+          <th style="width: 104px;" class="text-right">Total (TND)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in lines %}
+        <tr>
+          <td class="text-center text-muted">{{ forloop.counter }}</td>
+          <td>
+            <div class="fw-bold">{{ line.article.sku }} · {{ line.article.name }}</div>
+            <div class="text-muted" style="font-size: 11px;">
+              Unité : {{ line.article.get_unit_display }}
+              {% if line.article.location %} · Emplacement : {{ line.article.location }}{% endif %}
+            </div>
+          </td>
+          <td class="text-right">{{ line.ordered_quantity }}</td>
+          <td class="text-right fw-bold">{{ line.received_quantity }}</td>
+          <td class="text-right fw-bold">{{ line.remaining_quantity }}</td>
+          <td class="text-right">{{ line.unit_price_tnd }}</td>
+          <td class="text-right fw-bold">{{ line.line_total_tnd }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="7" class="text-center text-muted">Aucune ligne sur ce bon de commande.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <!-- Totaux en TND -->
+    <div class="totals-box">
+      <div class="totals-row">
+        <span>Statut du bon :</span>
+        <span class="fw-bold">{{ order.get_status_display }}</span>
+      </div>
+      <div class="totals-row grand">
+        <span>Total commande :</span>
+        <span>{{ order.total_amount_tnd }} TND</span>
+      </div>
+    </div>
+
+    {% if order.note %}
+    <div class="note-box">
+      <div class="meta-box-title">Observations / Notes</div>
+      <div>{{ order.note }}</div>
+    </div>
+    {% endif %}
+
+    <!-- Zone de signatures -->
+    <div class="signatures">
+      <div class="sig-box">Responsable Magasin / Stock</div>
+      <div class="sig-box">Direction / Ordonnateur</div>
+      <div class="sig-box">Réception &amp; Cachet Fournisseur</div>
+    </div>
+  </div>
+</body>
+</html>

@@ -230,45 +230,30 @@ class StockMovement(models.Model):
 
 
 class SupplyOrder(models.Model):
-    """Représente un bon d'approvisionnement / commande fournisseur avant réception en stock."""
+    """En-tête d'un bon de commande fournisseur pouvant regrouper plusieurs articles."""
 
     class Status(models.TextChoices):
         DRAFT = "DRAFT", _("Brouillon")
         ORDERED = "ORDERED", _("Commandé")
+        PARTIAL = "PARTIAL", _("Réception partielle")
         RECEIVED = "RECEIVED", _("Réceptionné")
         CANCELLED = "CANCELLED", _("Annulé")
 
+    # Isolation multi-tenant par établissement
     institution = models.ForeignKey(
         Institution,
         on_delete=models.CASCADE,
         related_name="supply_orders",
         verbose_name=_("Établissement"),
     )
-    # PROTECT empêche la suppression d'un fournisseur référencé dans une commande
+    # PROTECT évite de supprimer un fournisseur lié à des commandes historiques
     supplier = models.ForeignKey(
         Supplier,
         on_delete=models.PROTECT,
         related_name="supply_orders",
         verbose_name=_("Fournisseur"),
     )
-    article = models.ForeignKey(
-        Article,
-        on_delete=models.PROTECT,
-        related_name="supply_orders",
-        verbose_name=_("Article"),
-    )
     reference = models.CharField(max_length=80, verbose_name=_("N° Bon de commande"))
-    ordered_quantity = models.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        verbose_name=_("Quantité commandée"),
-    )
-    unit_price_tnd = models.DecimalField(
-        max_digits=10,
-        decimal_places=3,
-        default=Decimal("0.000"),
-        verbose_name=_("Prix unitaire (TND)"),
-    )
     status = models.CharField(
         max_length=12,
         choices=Status.choices,
@@ -290,13 +275,100 @@ class SupplyOrder(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        verbose_name = _("Bon d'approvisionnement")
-        verbose_name_plural = _("Bons d'approvisionnement")
+        constraints = [
+            # Évite deux bons portant la même référence au sein d'un même établissement
+            models.UniqueConstraint(
+                fields=["institution", "reference"],
+                name="unique_supply_order_ref_per_institution",
+            )
+        ]
+        verbose_name = _("Bon de commande")
+        verbose_name_plural = _("Bons de commande")
 
     def __str__(self):
         return f"{self.reference} · {self.supplier.name} ({self.get_status_display()})"
 
     @property
+    def lines_count(self) -> int:
+        """Retourne le nombre de lignes d'articles rattachées à ce bon."""
+        return self.lines.count()
+
+    @property
     def total_amount_tnd(self) -> Decimal:
-        """Montant total de la commande en TND."""
+        """Calcule le montant total en TND (3 décimales) sur l'ensemble des lignes."""
+        total = sum((line.line_total_tnd for line in self.lines.all()), Decimal("0.000"))
+        return total.quantize(Decimal("0.001"))
+
+    def clean(self):
+        """Vérifie que le fournisseur appartient bien au même établissement que le bon."""
+        if self.supplier_id and self.institution_id and self.supplier.institution_id != self.institution_id:
+            raise ValidationError(_("Le fournisseur sélectionné appartient à un autre établissement."))
+
+
+class SupplyOrderLine(models.Model):
+    """Ligne d'article rattachée à un bon de commande multi-lignes."""
+
+    # CASCADE : la suppression d'un bon de commande supprime ses lignes associées
+    order = models.ForeignKey(
+        SupplyOrder,
+        on_delete=models.CASCADE,
+        related_name="lines",
+        verbose_name=_("Bon de commande"),
+    )
+    # PROTECT : empêche la suppression d'un article référencé dans une commande
+    article = models.ForeignKey(
+        Article,
+        on_delete=models.PROTECT,
+        related_name="supply_order_lines",
+        verbose_name=_("Article"),
+    )
+    ordered_quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        verbose_name=_("Quantité commandée"),
+    )
+    received_quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        verbose_name=_("Quantité reçue"),
+    )
+    # 3 décimales pour le prix unitaire en dinar tunisien (TND)
+    unit_price_tnd = models.DecimalField(
+        max_digits=10,
+        decimal_places=3,
+        default=Decimal("0.000"),
+        verbose_name=_("Prix unitaire (TND)"),
+    )
+
+    class Meta:
+        ordering = ["id"]
+        verbose_name = _("Ligne de bon de commande")
+        verbose_name_plural = _("Lignes de bon de commande")
+
+    def __str__(self):
+        return f"{self.article.sku} × {self.ordered_quantity}"
+
+    @property
+    def remaining_quantity(self) -> Decimal:
+        """Quantité restante à réceptionner sur cette ligne."""
+        rem = (self.ordered_quantity or Decimal("0.00")) - (
+            self.received_quantity or Decimal("0.00")
+        )
+        return max(rem, Decimal("0.00")).quantize(Decimal("0.01"))
+
+    @property
+    def line_total_tnd(self) -> Decimal:
+        """Montant total de la ligne en TND arrondi au millième."""
         return (self.ordered_quantity * self.unit_price_tnd).quantize(Decimal("0.001"))
+
+    def clean(self):
+        """Vérifie la quantité positive, le prix non négatif et la cohérence d'établissement."""
+        if self.ordered_quantity is not None and self.ordered_quantity <= Decimal("0.00"):
+            raise ValidationError(_("La quantité commandée doit être supérieure à zéro."))
+        if self.unit_price_tnd is not None and self.unit_price_tnd < Decimal("0.000"):
+            raise ValidationError(_("Le prix unitaire en TND ne peut pas être négatif."))
+        if self.received_quantity is not None and self.received_quantity < Decimal("0.00"):
+            raise ValidationError(_("La quantité reçue ne peut pas être négative."))
+        if self.order_id and self.article_id and self.order.institution_id != self.article.institution_id:
+            raise ValidationError(_("L'article sélectionné n'appartient pas au même établissement que le bon."))

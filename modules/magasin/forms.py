@@ -1,8 +1,9 @@
 from decimal import Decimal
 from django import forms
+from django.forms import BaseInlineFormSet, inlineformset_factory
 from accounts.services import is_platform_admin
 from core.models import Institution
-from .models import Article, StockMovement, Supplier, SupplyOrder
+from .models import Article, StockMovement, Supplier, SupplyOrder, SupplyOrderLine
 
 
 def _apply_bootstrap_classes(fields):
@@ -17,6 +18,8 @@ def _apply_bootstrap_classes(fields):
 
 
 class SupplierForm(forms.ModelForm):
+    """Formulaire de création et modification d'un fournisseur isolé par établissement."""
+
     class Meta:
         model = Supplier
         fields = [
@@ -49,12 +52,15 @@ class SupplierForm(forms.ModelForm):
         _apply_bootstrap_classes(self.fields)
 
     def clean_institution(self):
+        """Préserve l'établissement de l'utilisateur lorsque le champ est désactivé."""
         if "institution" in self.fields and self.fields["institution"].disabled and self.actor:
             return getattr(self.actor, "institution", None)
         return self.cleaned_data.get("institution")
 
 
 class ArticleForm(forms.ModelForm):
+    """Formulaire de création et modification d'un article de stock."""
+
     class Meta:
         model = Article
         fields = [
@@ -120,6 +126,8 @@ class ArticleForm(forms.ModelForm):
 
 
 class StockMovementForm(forms.Form):
+    """Formulaire d'enregistrement d'une entrée, sortie ou ajustement de stock."""
+
     article = forms.ModelChoiceField(
         queryset=Article.objects.none(),
         label="Article",
@@ -179,15 +187,14 @@ class StockMovementForm(forms.Form):
 
 
 class SupplyOrderForm(forms.ModelForm):
+    """Formulaire d'en-tête d'un bon de commande fournisseur multi-lignes."""
+
     class Meta:
         model = SupplyOrder
         fields = [
             "institution",
             "supplier",
-            "article",
             "reference",
-            "ordered_quantity",
-            "unit_price_tnd",
             "status",
             "expected_date",
             "note",
@@ -196,14 +203,7 @@ class SupplyOrderForm(forms.ModelForm):
             "expected_date": forms.DateInput(attrs={"type": "date"}),
         }
 
-    def __init__(
-        self,
-        *args,
-        actor=None,
-        suppliers_queryset=None,
-        articles_queryset=None,
-        **kwargs,
-    ):
+    def __init__(self, *args, actor=None, suppliers_queryset=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.actor = actor
         platform_admin = is_platform_admin(actor)
@@ -233,22 +233,12 @@ class SupplyOrderForm(forms.ModelForm):
                 qs_sup = Supplier.objects.none()
             self.fields["supplier"].queryset = qs_sup
 
-        if articles_queryset is not None:
-            self.fields["article"].queryset = articles_queryset.filter(is_active=True).order_by("name", "sku")
-        else:
-            qs_art = Article.objects.filter(is_active=True).order_by("name", "sku")
-            if inst:
-                qs_art = qs_art.filter(institution=inst)
-            elif not platform_admin:
-                qs_art = Article.objects.none()
-            self.fields["article"].queryset = qs_art
-
-        # La réception doit passer par receive_supply_order() pour déclencher l'entrée en stock
+        # La réception et les réceptions partielles passent par les services dédiés de stock
         if "status" in self.fields:
             self.fields["status"].choices = [
                 (val, label)
                 for val, label in SupplyOrder.Status.choices
-                if val != SupplyOrder.Status.RECEIVED
+                if val not in (SupplyOrder.Status.RECEIVED, SupplyOrder.Status.PARTIAL)
             ]
             if not self.instance.pk:
                 self.fields["status"].initial = SupplyOrder.Status.ORDERED
@@ -260,14 +250,66 @@ class SupplyOrderForm(forms.ModelForm):
             return getattr(self.actor, "institution", None)
         return self.cleaned_data.get("institution")
 
-    def clean_ordered_quantity(self):
-        qty = self.cleaned_data.get("ordered_quantity")
-        if qty is not None and qty <= Decimal("0.00"):
-            raise forms.ValidationError("La quantité commandée doit être supérieure à zéro.")
-        return qty
 
-    def clean_unit_price_tnd(self):
-        price = self.cleaned_data.get("unit_price_tnd")
-        if price is not None and price < Decimal("0.000"):
-            raise forms.ValidationError("Le prix unitaire en TND ne peut pas être négatif.")
-        return price
+class BaseSupplyOrderLineFormSet(BaseInlineFormSet):
+    """Filtre les articles actifs de l'établissement et contrôle la validité des lignes."""
+
+    def __init__(self, *args, articles_queryset=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        for form in self.forms:
+            if "article" in form.fields:
+                qs = (
+                    articles_queryset
+                    if articles_queryset is not None
+                    else Article.objects.all()
+                )
+                form.fields["article"].queryset = qs.filter(is_active=True).order_by("name", "sku")
+
+            _apply_bootstrap_classes(form.fields)
+
+    def clean(self):
+        """Vérifie chaque ligne non supprimée et exige au moins une ligne valide."""
+        super().clean()
+        if any(self.errors):
+            return
+
+        active_lines_count = 0
+        for form in self.forms:
+            if not hasattr(form, "cleaned_data") or not form.cleaned_data:
+                continue
+            if form.cleaned_data.get("DELETE"):
+                continue
+
+            article = form.cleaned_data.get("article")
+            qty = form.cleaned_data.get("ordered_quantity")
+            price = form.cleaned_data.get("unit_price_tnd")
+
+            # Ignore les lignes vides supplémentaires
+            if not article and (not qty or qty <= Decimal("0.00")):
+                continue
+
+            if not article:
+                form.add_error("article", "Sélectionnez un article pour cette ligne.")
+                continue
+            if qty is None or qty <= Decimal("0.00"):
+                form.add_error("ordered_quantity", "La quantité commandée doit être supérieure à zéro.")
+                continue
+            if price is not None and price < Decimal("0.000"):
+                form.add_error("unit_price_tnd", "Le prix unitaire en TND ne peut pas être négatif.")
+                continue
+
+            active_lines_count += 1
+
+        if active_lines_count == 0:
+            raise forms.ValidationError("Ajoutez au moins une ligne d'article au bon de commande.")
+
+
+# Formset inline pour saisir plusieurs articles (quantité et prix unitaire TND) sur un bon
+SupplyOrderLineFormSet = inlineformset_factory(
+    SupplyOrder,
+    SupplyOrderLine,
+    formset=BaseSupplyOrderLineFormSet,
+    fields=["article", "ordered_quantity", "unit_price_tnd"],
+    extra=3,
+    can_delete=True,
+)

@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Réception {{ order.reference }} - Magasin - EduGest CMS{% endblock %}
+
+{% block extra_css %}
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  body {
+    font-family: 'Tajawal', sans-serif;
+  }
+  .card-supply {
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <h1 class="h4 fw-bold m-0">Réception du bon {{ order.reference }}</h1>
+      <p class="text-muted small mb-0">
+        Fournisseur : <strong>{{ order.supplier.name }}</strong> ·
+        Statut actuel :
+        {% if order.status == "PARTIAL" %}
+          <span class="badge text-bg-warning text-dark">{{ order.get_status_display }}</span>
+        {% else %}
+          <span class="badge text-bg-primary">{{ order.get_status_display }}</span>
+        {% endif %}
+      </p>
+    </div>
+    <a href="{% url 'magasin:supply_order_list' %}" class="btn btn-outline-secondary btn-sm">
+      Retour à la liste
+    </a>
+  </div>
+
+  <div class="card card-supply shadow-sm">
+    <div class="card-body p-4">
+      <form method="post" id="partial-receive-form">
+        {% csrf_token %}
+
+        <div class="row g-3 mb-4">
+          <div class="col-md-5">
+            <label for="blReference" class="form-label fw-semibold">
+              N° Bon de livraison / Référence mouvement
+            </label>
+            <input type="text"
+                   id="blReference"
+                   name="bl_reference"
+                   value="{{ order.reference }}"
+                   class="form-control"
+                   placeholder="Ex. BL-2026-042">
+            <div class="form-text">
+              Enregistré dans l'historique des mouvements de stock pour traçabilité.
+            </div>
+          </div>
+          <div class="col-md-7 d-flex flex-wrap align-items-end justify-content-md-end gap-2">
+            <span class="badge bg-light text-dark border py-2 px-3">
+              Montant approuvé : <strong id="approved-amount-tnd">0.000</strong> TND
+            </span>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="fillRemainingBtn">
+              Tout approuver (reliquat)
+            </button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th class="text-center" style="width: 95px;">Approuver</th>
+                <th>Article</th>
+                <th class="text-end">Commandé</th>
+                <th class="text-end">Déjà reçu</th>
+                <th class="text-end">Reliquat</th>
+                <th class="text-end" style="width: 220px;">À réceptionner</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for line in lines %}
+              {% with received=line.received_quantity|default:0 remaining=line.remaining_quantity|default:line.ordered_quantity %}
+              <tr>
+                <td class="text-center">
+                  {% if order.status != "RECEIVED" and remaining > 0 %}
+                    <input type="checkbox"
+                           name="approve_{{ line.pk }}"
+                           value="1"
+                           class="form-check-input approve-line-checkbox"
+                           data-line-id="{{ line.pk }}"
+                           aria-label="Approuver la réception de {{ line.article.name }}">
+                  {% else %}
+                    <span class="badge text-bg-success">Soldé</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="fw-semibold">{{ line.article.sku }} · {{ line.article.name }}</div>
+                  <div class="small text-muted">
+                    Stock actuel : {{ line.article.quantity_in_stock }} {{ line.article.get_unit_display }} ·
+                    PU : {{ line.unit_price_tnd }} TND
+                  </div>
+                </td>
+                <td class="text-end text-nowrap">
+                  {{ line.ordered_quantity }} {{ line.article.get_unit_display }}
+                </td>
+                <td class="text-end text-nowrap text-success fw-semibold">
+                  {{ received }} {{ line.article.get_unit_display }}
+                </td>
+                <td class="text-end text-nowrap fw-bold">
+                  {{ remaining }} {{ line.article.get_unit_display }}
+                </td>
+                <td class="text-end">
+                  {% if order.status != "RECEIVED" and remaining > 0 %}
+                    <div class="input-group input-group-sm">
+                      <input type="number"
+                             step="0.01"
+                             min="0"
+                             max="{{ remaining }}"
+                             data-remaining="{{ remaining }}"
+                             data-unit-price="{{ line.unit_price_tnd }}"
+                             data-line-id="{{ line.pk }}"
+                             name="qty_{{ line.pk }}"
+                             class="form-control text-end receive-qty-input"
+                             placeholder="0.00">
+                      <button type="button"
+                              class="btn btn-outline-primary fill-line-btn"
+                              data-line-id="{{ line.pk }}"
+                              title="Approuver tout le reliquat de cet article">
+                        Reliquat
+                      </button>
+                    </div>
+                  {% else %}
+                    <span class="badge text-bg-success">Soldé</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endwith %}
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2 mt-4">
+          <a href="{% url 'magasin:supply_order_list' %}" class="btn btn-outline-secondary">Annuler</a>
+          <button type="submit" class="btn btn-success px-4">Valider les articles approuvés</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    function updateApprovedAmount() {
+      let total = 0;
+      document.querySelectorAll(".receive-qty-input").forEach(function (input) {
+        const lineId = input.getAttribute("data-line-id");
+        const checkbox = document.querySelector('.approve-line-checkbox[data-line-id="' + lineId + '"]');
+        const qty = parseFloat((input.value || "").replace(",", ".")) || 0;
+        const price = parseFloat((input.getAttribute("data-unit-price") || "").replace(",", ".")) || 0;
+        if (checkbox && checkbox.checked && qty > 0) {
+          total += qty * price;
+        }
+      });
+      const el = document.getElementById("approved-amount-tnd");
+      if (el) {
+        el.textContent = total.toFixed(3);
+      }
+    }
+
+    document.querySelectorAll(".fill-line-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const lineId = btn.getAttribute("data-line-id");
+        const input = document.querySelector('.receive-qty-input[data-line-id="' + lineId + '"]');
+        const checkbox = document.querySelector('.approve-line-checkbox[data-line-id="' + lineId + '"]');
+        if (input) {
+          const rem = input.getAttribute("data-remaining");
+          if (rem) {
+            input.value = rem.replace(",", ".");
+          }
+        }
+        if (checkbox) {
+          checkbox.checked = true;
+        }
+        updateApprovedAmount();
+      });
+    });
+
+    document.querySelectorAll(".receive-qty-input").forEach(function (input) {
+      input.addEventListener("input", function () {
+        const lineId = input.getAttribute("data-line-id");
+        const checkbox = document.querySelector('.approve-line-checkbox[data-line-id="' + lineId + '"]');
+        const val = parseFloat((input.value || "").replace(",", ".")) || 0;
+        if (checkbox && val > 0) {
+          checkbox.checked = true;
+        }
+        updateApprovedAmount();
+      });
+    });
+
+    document.querySelectorAll(".approve-line-checkbox").forEach(function (checkbox) {
+      checkbox.addEventListener("change", updateApprovedAmount);
+    });
+
+    const fillBtn = document.getElementById("fillRemainingBtn");
+    if (fillBtn) {
+      fillBtn.addEventListener("click", function () {
+        document.querySelectorAll(".fill-line-btn").forEach(function (btn) {
+          btn.click();
+        });
+      });
+    }
+
+    updateApprovedAmount();
+  });
+</script>
+{% endblock %}

@@ -8,7 +8,7 @@
     <div>
         <h1 class="h3 m-0">Bons d'approvisionnement</h1>
         <p class="text-muted small mb-0">
-            Commandes fournisseurs, suivi des réceptions en stock et montants en TND.
+            Commandes fournisseurs multi-articles, suivi des réceptions en stock et montants en TND.
         </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -46,7 +46,7 @@
     </div>
 </div>
 
-<!-- Tableau récapitulatif des bons d'approvisionnement -->
+<!-- Tableau récapitulatif des bons de commande multi-lignes -->
 <div class="card border-0 shadow-sm">
     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
         <h2 class="h6 fw-bold m-0">Liste des commandes fournisseurs</h2>
@@ -58,9 +58,8 @@
                 <tr>
                     <th>N° Bon</th>
                     <th>Fournisseur</th>
-                    <th>Article</th>
-                    <th>Quantité</th>
-                    <th>P.U. / Total (TND)</th>
+                    <th>Détail des articles commandés</th>
+                    <th>Total (TND)</th>
                     <th>Date prévue</th>
                     <th>Statut</th>
                     <th class="text-end">Actions</th>
@@ -69,60 +68,134 @@
             <tbody>
                 {% for order in orders %}
                 <tr>
-                    <td class="text-nowrap fw-semibold">{{ order.reference }}</td>
-                    <td class="small">{{ order.supplier.name }}</td>
-                    <td>
-                        <div class="fw-semibold">{{ order.article.sku }} · {{ order.article.name }}</div>
+                    <!-- Référence du bon et nombre de lignes -->
+                    <td class="text-nowrap">
+                        <div class="fw-semibold">{{ order.reference }}</div>
+                        <div class="small text-muted">{{ order.lines_count }} ligne(s)</div>
+                    </td>
+
+                    <!-- Fournisseur et note optionnelle -->
+                    <td class="small">
+                        <div class="fw-semibold">{{ order.supplier.name }}</div>
                         {% if order.note %}
-                            <div class="small text-muted">{{ order.note }}</div>
+                            <div class="text-muted">{{ order.note }}</div>
                         {% endif %}
                     </td>
-                    <td class="text-nowrap fw-semibold">
-                        {{ order.ordered_quantity }} {{ order.article.get_unit_display }}
+
+                    <!-- Détail par ligne : article, quantité, prix unitaire, sous-total en TND et avancement reçu -->
+                    <td>
+                        <ul class="list-unstyled mb-0 small">
+                            {% for line in order.lines.all %}
+                            <li class="{% if not forloop.last %}mb-1 pb-1 border-bottom{% endif %}">
+                                <span class="fw-semibold">{{ line.article.sku }} · {{ line.article.name }}</span>
+                                <span class="text-muted">
+                                    — {{ line.ordered_quantity }} {{ line.article.get_unit_display }}
+                                    × {{ line.unit_price_tnd }} TND
+                                </span>
+                                <span class="fw-semibold text-dark">= {{ line.line_total_tnd }} TND</span>
+                                {% if line.received_quantity > 0 %}
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">
+                                        Reçu : {{ line.received_quantity }} / {{ line.ordered_quantity }}
+                                    </span>
+                                {% endif %}
+                            </li>
+                            {% empty %}
+                            <li class="text-muted fst-italic">Aucune ligne enregistrée.</li>
+                            {% endfor %}
+                        </ul>
                     </td>
-                    <td class="text-nowrap small">
-                        <div>{{ order.unit_price_tnd }} TND / u</div>
-                        <div class="fw-bold text-primary">{{ order.total_amount_tnd }} TND</div>
+
+                    <!-- Montant total global du bon en TND -->
+                    <td class="text-nowrap fw-bold text-primary">
+                        {{ order.total_amount_tnd }} TND
                     </td>
+
+                    <!-- Date de livraison prévue -->
                     <td class="text-nowrap small text-muted">
                         {{ order.expected_date|date:"d/m/Y"|default:"-" }}
                     </td>
+
+                    <!-- Badge de statut -->
                     <td>
                         {% if order.status == "RECEIVED" %}
                             <span class="badge text-bg-success">{{ order.get_status_display }}</span>
+                        {% elif order.status == "PARTIAL" %}
+                            <span class="badge text-bg-warning text-dark">{{ order.get_status_display }}</span>
                         {% elif order.status == "ORDERED" %}
                             <span class="badge text-bg-primary">{{ order.get_status_display }}</span>
                         {% elif order.status == "CANCELLED" %}
                             <span class="badge text-bg-secondary">{{ order.get_status_display }}</span>
                         {% else %}
-                            <span class="badge text-bg-warning text-dark">{{ order.get_status_display }}</span>
+                            <span class="badge text-bg-light text-dark border">{{ order.get_status_display }}</span>
                         {% endif %}
                     </td>
+
+                    <!-- Actions disponibles : impression A4 sur tout bon, réception partielle/totale, édition/annulation si non réceptionné -->
                     <td class="text-end text-nowrap">
-                        <!-- Actions POST protégées par CSRF uniquement pour les bons en attente -->
-                        {% if order.status == "DRAFT" or order.status == "ORDERED" %}
-                            <div class="d-inline-flex gap-1">
-                                <form method="post" action="{% url 'magasin:supply_order_receive' order.pk %}" class="m-0"
-                                      onsubmit="return confirm('Valider la réception en stock du bon « {{ order.reference|escapejs }} » ?');">
+                        <div class="d-inline-flex align-items-center gap-1">
+                            <!-- Fiche imprimable A4 disponible quel que soit le statut -->
+                            <a href="{% url 'magasin:supply_order_print' order.pk %}"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="btn btn-sm btn-outline-dark">
+                                Imprimer
+                            </a>
+
+                            {% if order.status == "DRAFT" or order.status == "ORDERED" %}
+                                <!-- Modification autorisée uniquement avant toute réception -->
+                                <a href="{% url 'magasin:supply_order_update' order.pk %}"
+                                   class="btn btn-sm btn-outline-secondary">
+                                    Modifier
+                                </a>
+                            {% endif %}
+
+                            {% if order.status == "PARTIAL" %}
+                                <!-- Annulation de la réception partielle avec motif optionnel -->
+                                <form method="post" action="{% url 'magasin:supply_order_revert_partial' order.pk %}" class="m-0"
+                                      onsubmit="var r = prompt('Motif de l\'annulation de réception partielle pour « {{ order.reference|escapejs }} » (optionnel) :'); if (r === null) return false; this.querySelector('input[name=reason]').value = r;">
                                     {% csrf_token %}
-                                    <button type="submit" class="btn btn-sm btn-success">Réceptionner</button>
+                                    <input type="hidden" name="reason" value="">
+                                    <button type="submit" class="btn btn-sm btn-outline-warning text-dark">
+                                        Annuler réception
+                                    </button>
                                 </form>
+                            {% endif %}
+
+                            {% if order.status == "DRAFT" or order.status == "ORDERED" or order.status == "PARTIAL" %}
+                                <!-- Réception partielle ou totale ligne par ligne -->
+                                <a href="{% url 'magasin:supply_order_receive_partial' order.pk %}"
+                                   class="btn btn-sm btn-outline-success">
+                                    Réception partielle
+                                </a>
+
+                                <!-- Validation de la réception totale du reliquat restant (requête POST + CSRF) -->
+                                <form method="post" action="{% url 'magasin:supply_order_receive' order.pk %}" class="m-0"
+                                      onsubmit="return confirm('Valider la réception totale du reliquat pour « {{ order.reference|escapejs }} » ?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-success">
+                                        {% if order.status == "PARTIAL" %}Solder tout{% else %}Réceptionner{% endif %}
+                                    </button>
+                                </form>
+                            {% endif %}
+
+                            {% if order.status == "DRAFT" or order.status == "ORDERED" %}
+                                <!-- Annulation autorisée uniquement tant qu'aucune réception n'a eu lieu -->
                                 <form method="post" action="{% url 'magasin:supply_order_cancel' order.pk %}" class="m-0"
                                       onsubmit="return confirm('Annuler le bon « {{ order.reference|escapejs }} » ?');">
                                     {% csrf_token %}
                                     <button type="submit" class="btn btn-sm btn-outline-danger">Annuler</button>
                                 </form>
-                            </div>
-                        {% elif order.status == "RECEIVED" and order.received_at %}
-                            <span class="small text-muted">Reçu le {{ order.received_at|date:"d/m/Y" }}</span>
-                        {% else %}
-                            <span class="small text-muted">-</span>
-                        {% endif %}
+                            {% elif order.status == "RECEIVED" and order.received_at %}
+                                <span class="small text-muted ms-1">Reçu le {{ order.received_at|date:"d/m/Y" }}</span>
+                            {% elif order.status == "PARTIAL" and order.received_at %}
+                                <span class="small text-muted ms-1">Dern. réception : {{ order.received_at|date:"d/m/Y" }}</span>
+                            {% endif %}
+                        </div>
                     </td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="8" class="text-center text-muted py-4">
+                    <td colspan="7" class="text-center text-muted py-4">
                         Aucun bon d'approvisionnement enregistré.
                     </td>
                 </tr>

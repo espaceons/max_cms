@@ -1,3 +1,5 @@
+from decimal import Decimal, InvalidOperation
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -6,10 +8,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from accounts.services import is_platform_admin
-from .forms import ArticleForm, StockMovementForm, SupplierForm, SupplyOrderForm
+from .forms import ArticleForm, StockMovementForm, SupplierForm, SupplyOrderForm, SupplyOrderLineFormSet
 from .models import SupplyOrder
 from .services import (
     cancel_supply_order,
+    create_supply_order_with_lines,
     delete_article,
     get_articles_queryset,
     get_magasin_stats,
@@ -17,9 +20,12 @@ from .services import (
     get_suppliers_queryset,
     get_supply_orders_queryset,
     receive_supply_order,
+    receive_supply_order_partial,
     record_stock_movement,
     require_magasin_access,
     resolve_target_institution,
+    revert_partial_reception,
+    update_supply_order_with_lines,
 )
 
 
@@ -237,9 +243,9 @@ def supplier_update_view(request, pk: int):
 
 @login_required
 def supply_order_list_view(request):
-    """Liste les bons d'approvisionnement avec filtres par texte et statut."""
+    """Liste les bons de commande multi-lignes avec filtres par texte et statut."""
     require_magasin_access(request.user)
-    orders = get_supply_orders_queryset(request.user)
+    orders = get_supply_orders_queryset(request.user).prefetch_related("lines__article")
 
     status = request.GET.get("status", "").strip()
     if status in dict(SupplyOrder.Status.choices):
@@ -247,12 +253,13 @@ def supply_order_list_view(request):
 
     query = request.GET.get("q", "").strip()
     if query:
+        # Recherche sur l'en-tête et les lignes d'articles associées via `lines__article`
         orders = orders.filter(
             Q(reference__icontains=query)
             | Q(supplier__name__icontains=query)
-            | Q(article__name__icontains=query)
-            | Q(article__sku__icontains=query)
-        )
+            | Q(lines__article__name__icontains=query)
+            | Q(lines__article__sku__icontains=query)
+        ).distinct()
 
     return render(
         request,
@@ -268,63 +275,176 @@ def supply_order_list_view(request):
 
 @login_required
 def supply_order_create_view(request):
-    """Crée un bon d'approvisionnement en vérifiant la cohérence d'établissement."""
+    """Crée un bon de commande multi-lignes avec pré-remplissage optionnel (?article=<id>)."""
     require_magasin_access(request.user)
     articles_qs = get_articles_queryset(request.user)
     suppliers_qs = get_suppliers_queryset(request.user)
+
+    # Pré-remplissage optionnel depuis une alerte de stock bas (?article=<id>)
+    initial_order_data = {}
+    initial_lines_data = []
+    preselected_article = None
+
+    article_param = request.GET.get("article", "").strip()
+    if article_param.isdigit():
+        preselected_article = articles_qs.filter(pk=int(article_param), is_active=True).first()
+        if preselected_article:
+            if preselected_article.supplier_id and preselected_article.supplier.is_active:
+                initial_order_data["supplier"] = preselected_article.supplier
+
+            suggested_qty = max(
+                preselected_article.min_stock_threshold - preselected_article.quantity_in_stock,
+                Decimal("1.00"),
+            ).quantize(Decimal("0.01"))
+
+            initial_lines_data.append(
+                {
+                    "article": preselected_article.pk,
+                    "ordered_quantity": suggested_qty,
+                    "unit_price_tnd": preselected_article.unit_price_tnd,
+                }
+            )
 
     if request.method == "POST":
         form = SupplyOrderForm(
             request.POST,
             actor=request.user,
             suppliers_queryset=suppliers_qs,
-            articles_queryset=articles_qs,
         )
-        if form.is_valid():
-            order = form.save(commit=False)
-            try:
-                order.institution = resolve_target_institution(
-                    request.user,
-                    form.cleaned_data.get("institution"),
-                )
-                if (
-                    order.article.institution_id != order.institution_id
-                    or order.supplier.institution_id != order.institution_id
-                ):
-                    raise ValidationError(
-                        "L'article et le fournisseur doivent appartenir à l'établissement sélectionné."
-                    )
-                if order.status == SupplyOrder.Status.RECEIVED:
-                    order.status = SupplyOrder.Status.ORDERED
-                order.created_by = request.user
-                order.save()
-                messages.success(
-                    request,
-                    f"Bon d'approvisionnement « {order.reference} » enregistré ({order.total_amount_tnd} TND).",
-                )
-                return redirect("magasin:supply_order_list")
-            except ValidationError as exc:
-                form.add_error(None, exc.message)
-    else:
-        form = SupplyOrderForm(
-            actor=request.user,
-            suppliers_queryset=suppliers_qs,
+        formset = SupplyOrderLineFormSet(
+            request.POST,
             articles_queryset=articles_qs,
         )
 
-    return render(request, "magasin/supply_order_form.html", {"form": form})
+        if form.is_valid() and formset.is_valid():
+            order = form.save(commit=False)
+            lines_payload = [
+                lf.cleaned_data
+                for lf in formset.forms
+                if lf.cleaned_data and not lf.cleaned_data.get("DELETE")
+            ]
+            try:
+                saved_order = create_supply_order_with_lines(
+                    user=request.user,
+                    order=order,
+                    lines_data=lines_payload,
+                )
+                messages.success(
+                    request,
+                    f"Bon d'approvisionnement « {saved_order.reference} » enregistré ({saved_order.total_amount_tnd} TND).",
+                )
+                return redirect("magasin:supply_order_list")
+            except (PermissionDenied, ValidationError) as exc:
+                form.add_error(None, getattr(exc, "message", str(exc)))
+    else:
+        form = SupplyOrderForm(
+            initial=initial_order_data,
+            actor=request.user,
+            suppliers_queryset=suppliers_qs,
+        )
+        formset = SupplyOrderLineFormSet(
+            initial=initial_lines_data,
+            articles_queryset=articles_qs,
+        )
+
+    return render(
+        request,
+        "magasin/supply_order_form.html",
+        {
+            "form": form,
+            "formset": formset,
+            "preselected_article": preselected_article,
+        },
+    )
+
+
+@login_required
+def supply_order_update_view(request, pk: int):
+    """Modifie un bon de commande multi-lignes tant qu'il est en brouillon ou commandé."""
+    require_magasin_access(request.user)
+    orders_qs = get_supply_orders_queryset(request.user).prefetch_related("lines__article")
+    order = get_object_or_404(orders_qs, pk=pk)
+
+    if order.status in (
+        SupplyOrder.Status.RECEIVED,
+        SupplyOrder.Status.CANCELLED,
+        SupplyOrder.Status.PARTIAL,
+    ):
+        messages.warning(
+            request,
+            f"Le bon « {order.reference} » ({order.get_status_display()}) ne peut plus être modifié.",
+        )
+        return redirect("magasin:supply_order_list")
+
+    articles_qs = get_articles_queryset(request.user)
+    suppliers_qs = get_suppliers_queryset(request.user)
+
+    if request.method == "POST":
+        form = SupplyOrderForm(
+            request.POST,
+            instance=order,
+            actor=request.user,
+            suppliers_queryset=suppliers_qs,
+        )
+        formset = SupplyOrderLineFormSet(
+            request.POST,
+            instance=order,
+            articles_queryset=articles_qs,
+        )
+        if form.is_valid() and formset.is_valid():
+            updated_order = form.save(commit=False)
+            lines_payload = [
+                lf.cleaned_data
+                for lf in formset.forms
+                if lf.cleaned_data and not lf.cleaned_data.get("DELETE")
+            ]
+            try:
+                saved_order = update_supply_order_with_lines(
+                    user=request.user,
+                    order_id=order.pk,
+                    updated_order=updated_order,
+                    lines_data=lines_payload,
+                )
+                messages.success(
+                    request,
+                    f"Bon d'approvisionnement « {saved_order.reference} » mis à jour ({saved_order.total_amount_tnd} TND).",
+                )
+                return redirect("magasin:supply_order_list")
+            except (PermissionDenied, ValidationError) as exc:
+                form.add_error(None, getattr(exc, "message", str(exc)))
+    else:
+        form = SupplyOrderForm(
+            instance=order,
+            actor=request.user,
+            suppliers_queryset=suppliers_qs,
+        )
+        formset = SupplyOrderLineFormSet(
+            instance=order,
+            articles_queryset=articles_qs,
+        )
+
+    return render(
+        request,
+        "magasin/supply_order_form.html",
+        {
+            "form": form,
+            "formset": formset,
+            "order": order,
+            "is_update": True,
+        },
+    )
 
 
 @require_POST
 @login_required
 def supply_order_receive_view(request, pk: int):
-    """Valide la réception d'un bon d'approvisionnement et met à jour le stock."""
+    """Valide la réception totale du reliquat d'un bon de commande et met à jour le stock."""
     require_magasin_access(request.user)
     try:
         order = receive_supply_order(user=request.user, order_id=pk)
         messages.success(
             request,
-            f"Réception validée pour « {order.reference} » : +{order.ordered_quantity} sur « {order.article.name} ».",
+            f"Réception validée pour le bon « {order.reference} » ({order.lines_count} ligne(s), statut : {order.get_status_display()}).",
         )
     except (PermissionDenied, ValidationError) as exc:
         messages.error(request, getattr(exc, "message", str(exc)))
@@ -332,14 +452,145 @@ def supply_order_receive_view(request, pk: int):
     return redirect("magasin:supply_order_list")
 
 
+@login_required
+def supply_order_receive_partial_view(request, pk: int):
+    """Écran et traitement d'une réception partielle ou totale approuvée article par article."""
+    require_magasin_access(request.user)
+    orders_qs = get_supply_orders_queryset(request.user).prefetch_related("lines__article")
+    order = get_object_or_404(orders_qs, pk=pk)
+
+    if order.status in (SupplyOrder.Status.RECEIVED, SupplyOrder.Status.CANCELLED):
+        messages.warning(
+            request,
+            f"Le bon « {order.reference} » ({order.get_status_display()}) ne peut plus être réceptionné.",
+        )
+        return redirect("magasin:supply_order_list")
+
+    if request.method == "POST":
+        bl_reference = request.POST.get("bl_reference", "").strip()
+        receipts: dict[int, Decimal] = {}
+        error_msg = None
+
+        for line in order.lines.all():
+            is_approved = request.POST.get(f"approve_{line.pk}") == "1"
+            raw_val = (request.POST.get(f"qty_{line.pk}") or "").strip().replace(",", ".")
+
+            if not raw_val:
+                if is_approved:
+                    remaining = (line.ordered_quantity or Decimal("0.00")) - (
+                        line.received_quantity or Decimal("0.00")
+                    )
+                    if remaining > Decimal("0.00"):
+                        receipts[line.pk] = remaining
+                continue
+
+            try:
+                qty = Decimal(raw_val)
+            except InvalidOperation:
+                error_msg = f"Quantité invalide pour l'article « {line.article.name} »."
+                break
+
+            if qty < Decimal("0.00"):
+                error_msg = f"La quantité pour « {line.article.name} » ne peut pas être négative."
+                break
+
+            if qty > Decimal("0.00"):
+                if not is_approved:
+                    error_msg = (
+                        f"Veuillez cocher « Approuver » pour l'article « {line.article.name} » "
+                        f"avant de valider sa réception."
+                    )
+                    break
+                receipts[line.pk] = qty
+
+        if not error_msg and not receipts:
+            error_msg = "Approuvez au moins un article avec une quantité supérieure à zéro."
+
+        if not error_msg:
+            try:
+                updated_order = receive_supply_order_partial(
+                    user=request.user,
+                    order_id=order.pk,
+                    receipts=receipts,
+                    bl_reference=bl_reference,
+                )
+                messages.success(
+                    request,
+                    f"Réception approuvée pour {len(receipts)} article(s) sur « {updated_order.reference} » "
+                    f"(statut : {updated_order.get_status_display()}).",
+                )
+                return redirect("magasin:supply_order_list")
+            except (PermissionDenied, ValidationError) as exc:
+                error_msg = getattr(exc, "message", str(exc))
+
+        if error_msg:
+            messages.error(request, error_msg)
+
+    return render(
+        request,
+        "magasin/supply_order_receive_partial.html",
+        {
+            "order": order,
+            "lines": order.lines.all(),
+        },
+    )
+
+
 @require_POST
 @login_required
 def supply_order_cancel_view(request, pk: int):
-    """Annule un bon d'approvisionnement non réceptionné."""
+    """Annule un bon de commande non réceptionné."""
     require_magasin_access(request.user)
     try:
         order = cancel_supply_order(user=request.user, order_id=pk)
-        messages.info(request, f"Bon d'approvisionnement « {order.reference} » annulé.")
+        messages.info(request, f"Bon de commande « {order.reference} » annulé.")
+    except (PermissionDenied, ValidationError) as exc:
+        messages.error(request, getattr(exc, "message", str(exc)))
+
+    return redirect("magasin:supply_order_list")
+
+
+@login_required
+def supply_order_print_view(request, pk: int):
+    """Affiche une fiche imprimable format A4 d'un bon de commande multi-lignes en TND."""
+    require_magasin_access(request.user)
+    orders_qs = get_supply_orders_queryset(request.user).prefetch_related("lines__article")
+    order = get_object_or_404(orders_qs, pk=pk)
+
+    return render(
+        request,
+        "magasin/supply_order_print.html",
+        {
+            "order": order,
+            "lines": order.lines.all(),
+        },
+    )
+
+
+
+@login_required
+def supply_order_revert_partial_view(request, pk: int):
+    """Annule la réception partielle d'un bon de commande et le repasse en statut Commandé."""
+    require_magasin_access(request.user)
+
+    if request.method != "POST":
+        return redirect("magasin:supply_order_list")
+
+    orders_qs = get_supply_orders_queryset(request.user)
+    order = get_object_or_404(orders_qs, pk=pk)
+    reason = request.POST.get("reason", "").strip()
+
+    try:
+        updated_order = revert_partial_reception(
+            user=request.user,
+            order_id=order.pk,
+            reason=reason,
+        )
+        messages.success(
+            request,
+            f"Réception partielle annulée pour le bon « {updated_order.reference} » "
+            f"(statut remis à : {updated_order.get_status_display()}).",
+        )
     except (PermissionDenied, ValidationError) as exc:
         messages.error(request, getattr(exc, "message", str(exc)))
 
