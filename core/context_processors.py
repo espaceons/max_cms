@@ -87,18 +87,24 @@ def cms_navigation(request):
             current_path=current_path,
         )
 
-    # 2. Modules métiers (affichés si activés sur l'établissement + autorisés sur le rôle)
+    # 2. Modules métiers (affichés si activés sur l'établissement + autorisés sur le rôle ou INST_ADMIN)
     modules_config = [
-        ("students", "Étudiants", "students:list", "students", "can_manage_students"),
-        ("finance", "Finances", "finance:list", "finance", "can_manage_finance"),
-        ("hr", "Personnel / RH", "hr:list", "hr", "can_manage_hr"),
-        ("library", "Bibliothèque", "library:list", "library", "can_manage_library"),
-        ("print_service", "Impression", "print_service:list", "print_service", "can_request_print"),
-        ("magasin", "Magasin / Stock", "magasin:list", "magasin", "can_manage_magasin"),
+        ("students", "Étudiants", "students:list", "students", ("can_manage_students",)),
+        ("finance", "Finances", "finance:list", "finance", ("can_manage_finance",)),
+        ("hr", "Personnel / RH", "hr:list", "hr", ("can_manage_hr",)),
+        ("library", "Bibliothèque", "library:list", "library", ("can_manage_library",)),
+        (
+            "print_service",
+            "Impression",
+            "impression:list",
+            "print_service",
+            ("can_request_print", "can_process_print"),
+        ),
+        ("magasin", "Magasin / Stock", "magasin:list", "magasin", ("can_manage_magasin",)),
     ]
 
-    for key, label, url_name, module_name, feature_name in modules_config:
-        if user_has_feature(user, feature_name, module_name=module_name):
+    for key, label, url_name, module_name, feature_names in modules_config:
+        if any(user_has_feature(user, feat, module_name=module_name) for feat in feature_names):
             _add_item(
                 module_items,
                 key=key,

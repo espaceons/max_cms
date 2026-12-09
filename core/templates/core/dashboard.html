@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}Espace Utilisateur - EduGest CMS{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 fw-bold m-0">
+            Bienvenue, {{ request.user.get_full_name|default:request.user.username }}
+        </h1>
+        <p class="text-muted small mb-0">
+            {% if institution %}Établissement : <strong>{{ institution.name }}</strong> · {% endif %}
+            {% if role %}Rôle : <span class="badge text-bg-primary">{{ role.name }}</span>{% endif %}
+        </p>
+    </div>
+</div>
+
+{% if available_modules %}
+    <div class="row g-3">
+        {% for mod in available_modules %}
+        <div class="col-md-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <h2 class="h5 fw-bold m-0">{{ mod.title }}</h2>
+                            <span class="badge text-bg-light text-dark border">{{ mod.badge }}</span>
+                        </div>
+                        <p class="text-muted small mb-3">{{ mod.description }}</p>
+                    </div>
+                    <div>
+                        <a href="{% url mod.url_name %}" class="btn btn-primary btn-sm">
+                            {{ mod.btn_label }}
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm">
+        <div class="card-body py-4">
+            <h2 class="h6 fw-bold">Aucun module actif associé à votre rôle pour le moment</h2>
+            <p class="text-muted small mb-0">
+                Votre compte (<strong>{{ role.name|default:"Utilisateur" }}</strong>) est bien connecté.
+                Contactez l'administrateur de votre établissement si vous avez besoin d'activer un accès supplémentaire.
+            </p>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

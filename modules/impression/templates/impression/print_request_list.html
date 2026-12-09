@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+
+{% block title %}Impression & Tirages - EduGest CMS{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 m-0">Impression &amp; Tirages</h1>
+        <p class="text-muted small mb-0">
+            {% if can_process %}
+                Traitement des demandes de tirage de l'établissement, formats, exemplaires et coûts en TND.
+            {% else %}
+                Soumission et suivi de vos demandes d'impression de supports pédagogiques.
+            {% endif %}
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'core:dashboard' %}" class="btn btn-outline-secondary">Tableau de bord</a>
+        {% if can_request %}
+            <a href="{% url 'impression:create' %}" class="btn btn-primary">+ Nouvelle demande</a>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Filtres par mot-clé et statut -->
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-center">
+            <div class="col-md-6">
+                <input type="text" name="q" value="{{ query }}" class="form-control"
+                       placeholder="Rechercher par intitulé ou demandeur...">
+            </div>
+            <div class="col-md-4">
+                <select name="status" class="form-select">
+                    <option value="">Tous les statuts</option>
+                    {% for code, label in status_choices %}
+                        <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2 justify-content-md-end">
+                <button type="submit" class="btn btn-dark w-100">Filtrer</button>
+                {% if query or status_filter %}
+                    <a href="{% url 'impression:list' %}" class="btn btn-outline-secondary">Reset</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Tableau des demandes d'impression -->
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h6 fw-bold m-0">Demandes d'impression</h2>
+        <span class="badge text-bg-light text-dark border">
+            {{ requests_page.paginator.count }} demande(s) · Page {{ requests_page.number }} / {{ requests_page.paginator.num_pages }}
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Support &amp; Fichier</th>
+                    {% if can_process %}<th>Demandeur</th>{% endif %}
+                    <th>Spécifications</th>
+                    <th class="text-end">Coût (TND)</th>
+                    <th>Statut</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for req_item in requests_page %}
+                <tr>
+                    <td class="text-nowrap small text-muted">
+                        {{ req_item.created_at|date:"d/m/Y H:i" }}
+                        {% if req_item.needed_by %}
+                            <div class="small">Pour le {{ req_item.needed_by|date:"d/m/Y" }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ req_item.title }}</div>
+                        <div class="small">
+                            {% if req_item.document %}
+                                <a href="{{ req_item.document.url }}" target="_blank" rel="noopener noreferrer">
+                                    Télécharger le fichier
+                                </a>
+                            {% endif %}
+                            {% if req_item.note %}
+                                <span class="text-muted">· {{ req_item.note }}</span>
+                            {% endif %}
+                            {% if req_item.status == "REJECTED" and req_item.rejection_reason %}
+                                <div class="text-danger small mt-1">Motif : {{ req_item.rejection_reason }}</div>
+                            {% endif %}
+                        </div>
+                    </td>
+                    {% if can_process %}
+                        <td class="small">
+                            {{ req_item.requester.get_full_name|default:req_item.requester.username }}
+                        </td>
+                    {% endif %}
+                    <td class="small">
+                        <div>
+                            <strong>{{ req_item.page_count }}</strong> p. × <strong>{{ req_item.copies }}</strong> ex.
+                            <span class="text-muted">({{ req_item.total_pages }} pages)</span>
+                        </div>
+                        <div class="text-muted">
+                            {{ req_item.get_paper_format_display }} · {{ req_item.get_color_mode_display }} · {{ req_item.get_duplex_mode_display }}
+                        </div>
+                    </td>
+                    <td class="text-end text-nowrap fw-semibold text-primary">
+                        {{ req_item.total_cost_tnd }} TND
+                    </td>
+                    <td>
+                        {% if req_item.status == "COMPLETED" %}
+                            <span class="badge text-bg-success">{{ req_item.get_status_display }}</span>
+                        {% elif req_item.status == "IN_PROGRESS" %}
+                            <span class="badge text-bg-primary">{{ req_item.get_status_display }}</span>
+                        {% elif req_item.status == "REJECTED" %}
+                            <span class="badge text-bg-danger">{{ req_item.get_status_display }}</span>
+                        {% elif req_item.status == "CANCELLED" %}
+                            <span class="badge text-bg-secondary">{{ req_item.get_status_display }}</span>
+                        {% else %}
+                            <span class="badge text-bg-warning text-dark">{{ req_item.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <div class="d-inline-flex align-items-center gap-1">
+                            {% if can_process %}
+                                {% if req_item.status == "PENDING" %}
+                                    <form method="post" action="{% url 'impression:action' req_item.pk %}" class="m-0">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="status" value="IN_PROGRESS">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">Démarrer</button>
+                                    </form>
+                                {% endif %}
+                                {% if req_item.status == "PENDING" or req_item.status == "IN_PROGRESS" %}
+                                    <form method="post" action="{% url 'impression:action' req_item.pk %}" class="m-0">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="status" value="COMPLETED">
+                                        <button type="submit" class="btn btn-sm btn-success">Terminer</button>
+                                    </form>
+                                    <form method="post" action="{% url 'impression:action' req_item.pk %}" class="m-0"
+                                          onsubmit="var r = prompt('Motif du rejet (optionnel) :'); if (r === null) return false; this.querySelector('input[name=reason]').value = r;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="status" value="REJECTED">
+                                        <input type="hidden" name="reason" value="">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Rejeter</button>
+                                    </form>
+                                {% endif %}
+                            {% endif %}
+
+                            {% if req_item.status == "PENDING" and req_item.requester_id == request.user.id %}
+                                <form method="post" action="{% url 'impression:action' req_item.pk %}" class="m-0"
+                                      onsubmit="return confirm('Annuler cette demande d\'impression ?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="status" value="CANCELLED">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">Annuler</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="{% if can_process %}7{% else %}6{% endif %}" class="text-center text-muted py-4">
+                        Aucune demande d'impression trouvée.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if requests_page.has_other_pages %}
+    <div class="card-footer bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="small text-muted">
+            Affichage de {{ requests_page.start_index }} à {{ requests_page.end_index }} sur {{ requests_page.paginator.count }}
+        </div>
+        <nav aria-label="Pagination des demandes d'impression">
+            <ul class="pagination pagination-sm m-0">
+                {% if requests_page.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ requests_page.previous_page_number }}">Précédent</a>
+                    </li>
+                {% else %}
+                    <li class="page-item disabled"><span class="page-link">Précédent</span></li>
+                {% endif %}
+                <li class="page-item active"><span class="page-link">{{ requests_page.number }}</span></li>
+                {% if requests_page.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ requests_page.next_page_number }}">Suivant</a>
+                    </li>
+                {% else %}
+                    <li class="page-item disabled"><span class="page-link">Suivant</span></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

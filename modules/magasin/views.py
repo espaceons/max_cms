@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
-
+from django.core.paginator import Paginator
 from accounts.services import is_platform_admin
 from .forms import ArticleForm, StockMovementForm, SupplierForm, SupplyOrderForm, SupplyOrderLineFormSet
 from .models import SupplyOrder
@@ -29,9 +29,11 @@ from .services import (
 )
 
 
+# liste article, liste de mouvement, et aussi pagination :
+
 @login_required
 def article_list_view(request):
-    """Affiche les statistiques de stock en TND, l'inventaire filtrable et les derniers mouvements."""
+    """Affiche les statistiques de stock en TND, l'inventaire filtrable et les derniers mouvements paginés."""
     require_magasin_access(request.user)
     base_articles = get_articles_queryset(request.user).order_by("name", "sku")
     stats = get_magasin_stats(base_articles)
@@ -51,14 +53,23 @@ def article_list_view(request):
         low_ids = [art.pk for art in articles if art.is_low_stock]
         articles = articles.filter(pk__in=low_ids)
 
-    recent_movements = get_movements_queryset(request.user)[:15]
+    movements_qs = get_movements_queryset(request.user)
+    paginator = Paginator(movements_qs, 10)
+    mv_page_number = request.GET.get("mv_page") or request.GET.get("page")
+    movements_page = paginator.get_page(mv_page_number)
+
+    mv_query_params = request.GET.copy()
+    mv_query_params.pop("mv_page", None)
+    mv_query_params.pop("page", None)
 
     return render(
         request,
         "magasin/article_list.html",
         {
             "articles": articles,
-            "recent_movements": recent_movements,
+            "recent_movements": movements_page,
+            "movements_page": movements_page,
+            "mv_query_string": mv_query_params.urlencode(),
             "query": query,
             "only_low_stock": only_low_stock,
             "stats": stats,

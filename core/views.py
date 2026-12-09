@@ -2,11 +2,13 @@ from functools import wraps
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import NoReverseMatch, reverse
 from django.views.decorators.http import require_POST
 
 from accounts.services import is_platform_admin, user_has_feature
@@ -24,7 +26,12 @@ def _is_institution_admin(user) -> bool:
         return True
     role = getattr(user, "role", None)
     institution = getattr(user, "institution", None)
-    return bool(institution and institution.is_active and role and getattr(role, "code", None) == "INST_ADMIN")
+    return bool(
+        institution
+        and institution.is_active
+        and role
+        and getattr(role, "code", None) == "INST_ADMIN"
+    )
 
 
 def _resolve_authenticated_home(user) -> str:
@@ -33,13 +40,138 @@ def _resolve_authenticated_home(user) -> str:
         return "accounts:user_list"
     if user_has_feature(user, "can_manage_magasin", module_name="magasin"):
         return "magasin:list"
-    return "accounts:role_list"
+    if user_has_feature(user, "can_request_print", module_name="print_service") or user_has_feature(
+        user, "can_process_print", module_name="print_service"
+    ):
+        return "impression:list"
+    return "core:dashboard"
+
+
+def _add_module_if_available(
+    available_modules: list[dict],
+    *,
+    title: str,
+    description: str,
+    url_name: str,
+    btn_label: str,
+    badge: str,
+) -> None:
+    """Ajoute une carte de module uniquement si sa route Django existe et est résoluble."""
+    try:
+        reverse(url_name)
+    except NoReverseMatch:
+        return
+
+    available_modules.append(
+        {
+            "title": title,
+            "description": description,
+            "url_name": url_name,
+            "btn_label": btn_label,
+            "badge": badge,
+        }
+    )
+
+
+@login_required
+def dashboard_view(request):
+    """Tableau de bord dynamique affichant uniquement les modules autorisés pour le rôle de l'utilisateur."""
+    user = request.user
+    institution = getattr(user, "institution", None)
+    role = getattr(user, "role", None)
+
+    available_modules: list[dict] = []
+
+    if is_platform_admin(user):
+        _add_module_if_available(
+            available_modules,
+            title="Établissements",
+            description="Gérer les établissements, leurs paramètres et leurs modules actifs.",
+            url_name="core:institution_list",
+            btn_label="Gérer les établissements",
+            badge="Super Admin",
+        )
+        _add_module_if_available(
+            available_modules,
+            title="Demandes de démonstration",
+            description="Consulter et provisionner les accès démo demandés.",
+            url_name="core:demo_request_list",
+            btn_label="Voir les demandes",
+            badge="Plateforme",
+        )
+
+    if is_platform_admin(user) or _is_institution_admin(user):
+        _add_module_if_available(
+            available_modules,
+            title="Comptes Utilisateurs",
+            description="Créer et administrer les comptes de l'établissement.",
+            url_name="accounts:user_list",
+            btn_label="Gérer les comptes",
+            badge="Administration",
+        )
+        _add_module_if_available(
+            available_modules,
+            title="Rôles & Permissions",
+            description="Configurer les droits d'accès par profil (Formateur, Magasinier, etc.).",
+            url_name="accounts:role_list",
+            btn_label="Configurer les rôles",
+            badge="Administration",
+        )
+
+    if user_has_feature(user, "can_manage_magasin", module_name="magasin"):
+        _add_module_if_available(
+            available_modules,
+            title="Magasin & Gestion de Stock",
+            description="Consulter l'inventaire en TND, les mouvements et les bons d'approvisionnement.",
+            url_name="magasin:list",
+            btn_label="Accéder au magasin",
+            badge="Stock",
+        )
+
+    if user_has_feature(user, "can_request_print", module_name="impression") or user_has_feature(
+        user, "can_process_print", module_name="impression"
+    ):
+        _add_module_if_available(
+            available_modules,
+            title="Impression & Tirages",
+            description="Soumettre ou suivre les demandes d'impression de supports pédagogiques.",
+            url_name="impression:list",
+            btn_label="Ouvrir l'impression",
+            badge="Impression",
+        )
+
+    if user_has_feature(user, "can_manage_library", module_name="library"):
+        _add_module_if_available(
+            available_modules,
+            title="Bibliothèque",
+            description="Consulter le catalogue d'ouvrages et le suivi des emprunts.",
+            url_name="library:list",
+            btn_label="Ouvrir la bibliothèque",
+            badge="Bibliothèque",
+        )
+
+    if user_has_feature(user, "can_manage_students", module_name="students"):
+        _add_module_if_available(
+            available_modules,
+            title="Scolarité & Apprenants",
+            description="Accéder aux groupes, inscriptions et suivis pédagogiques.",
+            url_name="students:list",
+            btn_label="Ouvrir la scolarité",
+            badge="Scolarité",
+        )
+
+    return render(
+        request,
+        "core/dashboard.html",
+        {
+            "institution": institution,
+            "role": role,
+            "available_modules": available_modules,
+        },
+    )
 
 
 def landing_page_view(request):
-    if request.user.is_authenticated:
-        return redirect(_resolve_authenticated_home(request.user))
-
     features = [
         {
             "title": "Multi-Établissements & Super Admin",
@@ -121,6 +253,7 @@ def super_admin_required(view_func):
         if not (request.user.is_superuser or getattr(request.user, "is_super_admin", False)):
             raise PermissionDenied("Accès réservé au Super Admin de la plateforme.")
         return view_func(request, *args, **kwargs)
+
     return _wrapped
 
 

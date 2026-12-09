@@ -64,7 +64,7 @@ class CMSLoginView(LoginView):
             return reverse_lazy("accounts:user_list")
         if user_has_feature(user, "can_manage_magasin", module_name="magasin"):
             return reverse_lazy("magasin:list")
-        return reverse_lazy("accounts:role_list")
+        return reverse_lazy("core:dashboard")
 
 
 @require_POST

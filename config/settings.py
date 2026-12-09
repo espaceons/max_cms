@@ -25,7 +25,7 @@ SECRET_KEY = 'django-insecure-uta9cu!m97m#&o-ivr9mr0%@^&a36)$*_5y2er8v(q_kz&@nf_
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['192.168.43.24','*']
 
 
 # Application definition
@@ -42,10 +42,14 @@ INSTALLED_APPS = [
     "accounts",
     # aplications sous Modules
     "modules.magasin",
+    "modules.impression",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
-
+ROOT_URLCONF = 'config.urls'
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "core:dashboard"
+DEMO_ACCOUNT_USERNAME = "demo_etablissement"
 
 
 MIDDLEWARE = [
@@ -62,10 +66,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'config.urls'
-LOGIN_URL = "accounts:login"
-LOGIN_REDIRECT_URL = "accounts:user_list"
-DEMO_ACCOUNT_USERNAME = "demo_etablissement"
+
 
 TEMPLATES = [
     {
@@ -132,6 +133,8 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration

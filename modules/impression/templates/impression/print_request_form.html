@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}Nouvelle demande d'impression - EduGest CMS{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 m-0">Nouvelle demande d'impression</h1>
+        <p class="text-muted small mb-0">
+            Renseignez le document, le nombre de pages et d'exemplaires ainsi que vos options de tirage.
+        </p>
+    </div>
+    <a href="{% url 'impression:list' %}" class="btn btn-outline-secondary">Retour aux demandes</a>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <form method="post" enctype="multipart/form-data" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="{{ form.title.id_for_label }}" class="form-label fw-semibold">{{ form.title.label }}</label>
+                    {{ form.title }}
+                    {% for err in form.title.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form.document.id_for_label }}" class="form-label fw-semibold">{{ form.document.label }}</label>
+                    {{ form.document }}
+                    {% for err in form.document.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form.page_count.id_for_label }}" class="form-label fw-semibold">{{ form.page_count.label }}</label>
+                    {{ form.page_count }}
+                    {% for err in form.page_count.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form.copies.id_for_label }}" class="form-label fw-semibold">{{ form.copies.label }}</label>
+                    {{ form.copies }}
+                    {% for err in form.copies.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form.needed_by.id_for_label }}" class="form-label fw-semibold">{{ form.needed_by.label }}</label>
+                    {{ form.needed_by }}
+                    {% for err in form.needed_by.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form.paper_format.id_for_label }}" class="form-label fw-semibold">{{ form.paper_format.label }}</label>
+                    {{ form.paper_format }}
+                    {% for err in form.paper_format.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form.color_mode.id_for_label }}" class="form-label fw-semibold">{{ form.color_mode.label }}</label>
+                    {{ form.color_mode }}
+                    {% for err in form.color_mode.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="col-md-4">
+                    <label for="{{ form.duplex_mode.id_for_label }}" class="form-label fw-semibold">{{ form.duplex_mode.label }}</label>
+                    {{ form.duplex_mode }}
+                    {% for err in form.duplex_mode.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="col-12">
+                    <label for="{{ form.note.id_for_label }}" class="form-label fw-semibold">{{ form.note.label }}</label>
+                    {{ form.note }}
+                    {% for err in form.note.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2 mt-4">
+                <a href="{% url 'impression:list' %}" class="btn btn-outline-secondary">Annuler</a>
+                <button type="submit" class="btn btn-primary">Envoyer la demande</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

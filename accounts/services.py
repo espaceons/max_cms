@@ -1,8 +1,3 @@
-# Vérifier si l'établissement est actif,
-# si le module est activé par le Super Admin,
-# si le rôle de l'utilisateur possède la fonctionnalité demandée,
-# et si le compte démo n'a pas expiré.
-
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
@@ -15,6 +10,7 @@ MODULE_FIELD_MAP = {
     "hr": "enable_hr",
     "library": "enable_library",
     "print_service": "enable_print_service",
+    "impression": "enable_print_service",  # Alias sécurisé vers enable_print_service
     "magasin": "enable_magasin",
 }
 
@@ -54,8 +50,18 @@ def is_institution_active_for_user(user) -> bool:
     return bool(institution and institution.is_active)
 
 
+def is_institution_admin(user) -> bool:
+    """Retourne True si l'utilisateur est administrateur principal de son établissement (INST_ADMIN)."""
+    if not is_institution_active_for_user(user):
+        return False
+    if is_platform_admin(user):
+        return True
+    role = getattr(user, "role", None)
+    return bool(role and getattr(role, "code", None) == "INST_ADMIN")
+
+
 def is_module_enabled_for_user(user, module_name: str | None) -> bool:
-    """Vérifie si le module est activé pour l'établissement de l'utilisateur."""
+    """Vérifie si le module est activé par le Super Admin sur l'établissement de l'utilisateur."""
     if not module_name:
         return True
     if not is_institution_active_for_user(user):
@@ -70,10 +76,15 @@ def is_module_enabled_for_user(user, module_name: str | None) -> bool:
 
 
 def user_has_feature(user, feature_name: str, module_name: str | None = None) -> bool:
-    """Vérifie l'état du compte/démo, l'activation du module et l'autorisation sur le rôle."""
+    """
+    Règle unifiée :
+    - Super Admin -> accès total.
+    - Administrateur d'établissement (INST_ADMIN) -> accès à tout module autorisé par le Super Admin.
+    - Autres rôles (Formateur, Magasinier...) -> module autorisé + permission cochée sur le rôle.
+    """
     if not is_module_enabled_for_user(user, module_name):
         return False
-    if is_platform_admin(user):
+    if is_platform_admin(user) or is_institution_admin(user):
         return True
 
     role = getattr(user, "role", None)

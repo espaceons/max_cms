@@ -164,10 +164,15 @@
     </div>
 </div>
 
-<!-- Historique des derniers mouvements de stock -->
+<!-- Historique paginé des derniers mouvements de stock -->
 <div class="card border-0 shadow-sm">
-    <div class="card-header bg-white py-3">
+    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h2 class="h6 fw-bold m-0">Derniers mouvements de stock</h2>
+        {% if movements_page %}
+            <span class="badge text-bg-light text-dark border">
+                {{ movements_page.paginator.count }} mouvement(s) · Page {{ movements_page.number }} / {{ movements_page.paginator.num_pages }}
+            </span>
+        {% endif %}
     </div>
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0">
@@ -219,5 +224,52 @@
             </tbody>
         </table>
     </div>
+
+    {% if movements_page and movements_page.has_other_pages %}
+    <div class="card-footer bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="small text-muted">
+            Affichage de {{ movements_page.start_index }} à {{ movements_page.end_index }} sur {{ movements_page.paginator.count }}
+        </div>
+        <nav aria-label="Pagination des mouvements de stock">
+            <ul class="pagination pagination-sm m-0">
+                {% if movements_page.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if mv_query_string %}{{ mv_query_string }}&{% endif %}mv_page=1">&laquo;</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if mv_query_string %}{{ mv_query_string }}&{% endif %}mv_page={{ movements_page.previous_page_number }}">Précédent</a>
+                    </li>
+                {% else %}
+                    <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
+                    <li class="page-item disabled"><span class="page-link">Précédent</span></li>
+                {% endif %}
+
+                {% for num in movements_page.paginator.page_range %}
+                    {% if movements_page.number == num %}
+                        <li class="page-item active" aria-current="page">
+                            <span class="page-link">{{ num }}</span>
+                        </li>
+                    {% elif num > movements_page.number|add:"-3" and num < movements_page.number|add:"3" %}
+                        <li class="page-item">
+                            <a class="page-link" href="?{% if mv_query_string %}{{ mv_query_string }}&{% endif %}mv_page={{ num }}">{{ num }}</a>
+                        </li>
+                    {% endif %}
+                {% endfor %}
+
+                {% if movements_page.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if mv_query_string %}{{ mv_query_string }}&{% endif %}mv_page={{ movements_page.next_page_number }}">Suivant</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link" href="?{% if mv_query_string %}{{ mv_query_string }}&{% endif %}mv_page={{ movements_page.paginator.num_pages }}">&raquo;</a>
+                    </li>
+                {% else %}
+                    <li class="page-item disabled"><span class="page-link">Suivant</span></li>
+                    <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}
