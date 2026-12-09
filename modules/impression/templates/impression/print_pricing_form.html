@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Tarifs d'impression — {{ institution }} - EduGest CMS{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 m-0">Paramétrage des tarifs d'impression</h1>
+        <p class="text-muted small mb-0">
+            Établissement : <strong>{{ institution }}</strong> · Tarifs unitaires et remise en TND
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'impression:list' %}" class="btn btn-outline-secondary">
+            Retour aux demandes
+        </a>
+    </div>
+</div>
+
+{% if messages %}
+    {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fermer"></button>
+        </div>
+    {% endfor %}
+{% endif %}
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 fw-bold m-0">Barème tarifaire (TND)</h2>
+    </div>
+    <div class="card-body">
+        <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="{{ form.a4_bw_tnd.id_for_label }}" class="form-label fw-semibold">
+                        {{ form.a4_bw_tnd.label }}
+                    </label>
+                    {{ form.a4_bw_tnd }}
+                    {% if form.a4_bw_tnd.errors %}
+                        <div class="text-danger small mt-1">{{ form.a4_bw_tnd.errors }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form.a3_bw_tnd.id_for_label }}" class="form-label fw-semibold">
+                        {{ form.a3_bw_tnd.label }}
+                    </label>
+                    {{ form.a3_bw_tnd }}
+                    {% if form.a3_bw_tnd.errors %}
+                        <div class="text-danger small mt-1">{{ form.a3_bw_tnd.errors }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form.a4_color_tnd.id_for_label }}" class="form-label fw-semibold">
+                        {{ form.a4_color_tnd.label }}
+                    </label>
+                    {{ form.a4_color_tnd }}
+                    {% if form.a4_color_tnd.errors %}
+                        <div class="text-danger small mt-1">{{ form.a4_color_tnd.errors }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form.a3_color_tnd.id_for_label }}" class="form-label fw-semibold">
+                        {{ form.a3_color_tnd.label }}
+                    </label>
+                    {{ form.a3_color_tnd }}
+                    {% if form.a3_color_tnd.errors %}
+                        <div class="text-danger small mt-1">{{ form.a3_color_tnd.errors }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="col-md-6">
+                    <label for="{{ form.duplex_discount_pct.id_for_label }}" class="form-label fw-semibold">
+                        {{ form.duplex_discount_pct.label }}
+                    </label>
+                    {{ form.duplex_discount_pct }}
+                    <div class="form-text">Appliquée automatiquement lorsque le mode est « Recto / Verso » (0 à 100 %).</div>
+                    {% if form.duplex_discount_pct.errors %}
+                        <div class="text-danger small mt-1">{{ form.duplex_discount_pct.errors }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="mt-4 d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-primary">
+                    Enregistrer les tarifs
+                </button>
+                <a href="{% url 'impression:list' %}" class="btn btn-outline-secondary">
+                    Annuler
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

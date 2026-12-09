@@ -4,10 +4,13 @@ from django.utils import timezone
 
 from accounts.services import (
     is_institution_active_for_user,
+    is_institution_admin,
+    is_module_enabled_for_user,
     is_platform_admin,
     user_has_feature,
 )
-from .models import PrintRequest
+from core.models import Institution
+from .models import PrintPricing, PrintRequest
 
 
 def can_request_print(user) -> bool:
@@ -18,6 +21,22 @@ def can_request_print(user) -> bool:
 def can_process_print(user) -> bool:
     """Indique si l'utilisateur peut traiter (démarrer, terminer, rejeter) les tirages."""
     return user_has_feature(user, "can_process_print", module_name="print_service")
+
+
+def can_manage_print_pricing(user, institution: Institution | None = None) -> bool:
+    """Autorise le Super Admin ou l'INST_ADMIN de l'établissement si print_service est actif."""
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    if is_platform_admin(user):
+        return True
+    target_institution = institution or getattr(user, "institution", None)
+    if not target_institution:
+        return False
+    if not is_institution_admin(user):
+        return False
+    if getattr(user, "institution_id", None) != target_institution.id:
+        return False
+    return is_module_enabled_for_user(user, "print_service")
 
 
 def require_impression_access(user):
@@ -45,6 +64,19 @@ def get_print_requests_queryset(user):
     if can_process_print(user):
         return qs
     return qs.filter(requester=user)
+
+
+@transaction.atomic
+def get_or_create_print_pricing(*, user, institution: Institution | None = None) -> tuple[PrintPricing, Institution]:
+    """Vérifie les droits et retourne l'objet PrintPricing de l'établissement cible."""
+    target_institution = institution or getattr(user, "institution", None)
+    if not target_institution:
+        raise PermissionDenied("Aucun établissement associé pour configurer les tarifs d'impression.")
+    if not can_manage_print_pricing(user, target_institution):
+        raise PermissionDenied("Vous n'avez pas l'autorisation de modifier les tarifs d'impression.")
+
+    pricing, _ = PrintPricing.objects.get_or_create(institution=target_institution)
+    return pricing, target_institution
 
 
 @transaction.atomic

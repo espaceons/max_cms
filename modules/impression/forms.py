@@ -1,6 +1,7 @@
+from decimal import Decimal
 from pathlib import Path
 from django import forms
-from .models import PrintRequest
+from .models import PrintPricing, PrintRequest
 
 try:
     from pypdf import PdfReader
@@ -100,9 +101,46 @@ class PrintRequestForm(forms.ModelForm):
                 detected = len(reader.pages)
                 if detected > 0:
                     cleaned["page_count"] = detected
-                doc.seek(0)
+                if hasattr(doc, "seek"):
+                    doc.seek(0)
             except Exception:
                 # Si le PDF est protégé ou illisible, on conserve la saisie manuelle
-                pass
+                if hasattr(doc, "seek"):
+                    doc.seek(0)
 
         return cleaned
+
+
+class PrintPricingForm(forms.ModelForm):
+    class Meta:
+        model = PrintPricing
+        fields = [
+            "a4_bw_tnd",
+            "a3_bw_tnd",
+            "a4_color_tnd",
+            "a3_color_tnd",
+            "duplex_discount_pct",
+        ]
+        widgets = {
+            "a4_bw_tnd": forms.NumberInput(
+                attrs={"class": "form-control", "step": "0.001", "min": "0"}
+            ),
+            "a3_bw_tnd": forms.NumberInput(
+                attrs={"class": "form-control", "step": "0.001", "min": "0"}
+            ),
+            "a4_color_tnd": forms.NumberInput(
+                attrs={"class": "form-control", "step": "0.001", "min": "0"}
+            ),
+            "a3_color_tnd": forms.NumberInput(
+                attrs={"class": "form-control", "step": "0.001", "min": "0"}
+            ),
+            "duplex_discount_pct": forms.NumberInput(
+                attrs={"class": "form-control", "step": "0.01", "min": "0", "max": "100"}
+            ),
+        }
+
+    def clean_duplex_discount_pct(self):
+        value = self.cleaned_data.get("duplex_discount_pct")
+        if value is not None and (value < Decimal("0.00") or value > Decimal("100.00")):
+            raise forms.ValidationError("La remise recto / verso doit être comprise entre 0 % et 100 %.")
+        return value

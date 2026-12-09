@@ -3,11 +3,17 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from .forms import PrintRequestForm
-from .models import PrintRequest
+from accounts.services import (
+    is_institution_admin,
+    is_module_enabled_for_user,
+    is_platform_admin,
+)
+from core.models import Institution
+from .forms import PrintPricingForm, PrintRequestForm
+from .models import PrintPricing, PrintRequest
 from .services import (
     can_process_print,
     can_request_print,
@@ -16,6 +22,28 @@ from .services import (
     require_impression_access,
     update_print_request_status,
 )
+
+
+def _is_system_admin(user) -> bool:
+    """Vérifie si l'utilisateur est administrateur système / plateforme."""
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    return bool(getattr(user, "is_superuser", False) or is_platform_admin(user))
+
+
+def _can_manage_print_pricing(user, institution: Institution | None) -> bool:
+    """Autorise l'administrateur système ou l'INST_ADMIN de l'établissement si print_service est actif."""
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    if _is_system_admin(user):
+        return True
+    if not institution:
+        return False
+    if not is_institution_admin(user):
+        return False
+    if getattr(user, "institution_id", None) != institution.id:
+        return False
+    return is_module_enabled_for_user(user, "print_service")
 
 
 @login_required
@@ -108,3 +136,54 @@ def print_request_action_view(request, pk: int):
         messages.error(request, getattr(exc, "message", str(exc)))
 
     return redirect("impression:list")
+
+
+@login_required
+def print_pricing_view(request, institution_id: int | None = None):
+    """Permet à l'administrateur système ou à l'INST_ADMIN de paramétrer les tarifs d'impression (TND)."""
+    if institution_id is not None and _is_system_admin(request.user):
+        institution = get_object_or_404(Institution, pk=institution_id)
+    else:
+        institution = getattr(request.user, "institution", None)
+        if not institution and _is_system_admin(request.user):
+            institution = Institution.objects.order_by("id").first()
+
+    if not _can_manage_print_pricing(request.user, institution):
+        raise PermissionDenied("Vous n'avez pas l'autorisation de modifier les tarifs d'impression.")
+
+    if not institution:
+        messages.warning(
+            request,
+            "Aucun établissement trouvé pour configurer les tarifs d'impression.",
+        )
+        return redirect("impression:list")
+
+    pricing, _ = PrintPricing.objects.get_or_create(institution=institution)
+
+    if request.method == "POST":
+        form = PrintPricingForm(request.POST, instance=pricing)
+        if form.is_valid():
+            form.save()
+            messages.success(
+                request,
+                f"Les tarifs d'impression (TND) pour « {institution} » ont été enregistrés.",
+            )
+            if institution_id is not None and _is_system_admin(request.user):
+                return redirect("impression:pricing_institution", institution_id=institution.id)
+            return redirect("impression:pricing")
+    else:
+        form = PrintPricingForm(instance=pricing)
+
+    institutions = Institution.objects.order_by("id") if _is_system_admin(request.user) else None
+
+    return render(
+        request,
+        "impression/print_pricing_form.html",
+        {
+            "form": form,
+            "pricing": pricing,
+            "institution": institution,
+            "institutions": institutions,
+            "is_system_admin": _is_system_admin(request.user),
+        },
+    )

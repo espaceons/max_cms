@@ -1,7 +1,56 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from django.conf import settings
 from django.db import models
 from core.models import Institution
+
+
+class PrintPricing(models.Model):
+    """Paramètres tarifaires d'impression (en TND) par établissement."""
+
+    institution = models.OneToOneField(
+        Institution,
+        on_delete=models.CASCADE,
+        related_name="print_pricing",
+        verbose_name="Établissement",
+    )
+    a4_bw_tnd = models.DecimalField(
+        "A4 Noir & Blanc (TND / page)",
+        max_digits=8,
+        decimal_places=3,
+        default=Decimal("0.050"),
+    )
+    a3_bw_tnd = models.DecimalField(
+        "A3 Noir & Blanc (TND / page)",
+        max_digits=8,
+        decimal_places=3,
+        default=Decimal("0.100"),
+    )
+    a4_color_tnd = models.DecimalField(
+        "A4 Couleur (TND / page)",
+        max_digits=8,
+        decimal_places=3,
+        default=Decimal("0.300"),
+    )
+    a3_color_tnd = models.DecimalField(
+        "A3 Couleur (TND / page)",
+        max_digits=8,
+        decimal_places=3,
+        default=Decimal("0.600"),
+    )
+    duplex_discount_pct = models.DecimalField(
+        "Remise Recto / Verso (%)",
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Tarif d'impression"
+        verbose_name_plural = "Tarifs d'impression"
+
+    def __str__(self):
+        return f"Tarifs impression - {self.institution}"
 
 
 class PrintRequest(models.Model):
@@ -86,25 +135,51 @@ class PrintRequest(models.Model):
     def total_pages(self) -> int:
         return (self.page_count or 0) * (self.copies or 0)
 
+    def _get_pricing(self):
+        """Récupère les tarifs enregistrés pour l'établissement, ou les valeurs par défaut."""
+        inst = self.institution or getattr(self.requester, "institution", None)
+        if inst:
+            pricing = PrintPricing.objects.filter(institution=inst).first()
+            if pricing:
+                return pricing
+        return PrintPricing(
+            a4_bw_tnd=Decimal("0.050"),
+            a3_bw_tnd=Decimal("0.100"),
+            a4_color_tnd=Decimal("0.300"),
+            a3_color_tnd=Decimal("0.600"),
+            duplex_discount_pct=Decimal("0.00"),
+        )
+
     def compute_cost_tnd(self) -> Decimal:
+        pricing = self._get_pricing()
+
         if self.color_mode == self.ColorMode.COLOR:
             base_rate = (
-                Decimal("0.300")
+                pricing.a4_color_tnd
                 if self.paper_format == self.PaperFormat.A4
-                else Decimal("0.600")
+                else pricing.a3_color_tnd
             )
         else:
             base_rate = (
-                Decimal("0.050")
+                pricing.a4_bw_tnd
                 if self.paper_format == self.PaperFormat.A4
-                else Decimal("0.100")
+                else pricing.a3_bw_tnd
             )
 
-        self.unit_page_price_tnd = base_rate
-        total = (Decimal(self.total_pages) * base_rate).quantize(Decimal("0.001"))
-        self.total_cost_tnd = total
-        return total
+        unit_price = Decimal(base_rate)
+        total = Decimal(self.total_pages) * unit_price
+
+        if self.duplex_mode == self.DuplexMode.DOUBLE and pricing.duplex_discount_pct:
+            factor = (Decimal("100.00") - Decimal(pricing.duplex_discount_pct)) / Decimal("100.00")
+            total = total * factor
+
+        quant = Decimal("0.001")
+        self.unit_page_price_tnd = unit_price.quantize(quant, rounding=ROUND_HALF_UP)
+        self.total_cost_tnd = total.quantize(quant, rounding=ROUND_HALF_UP)
+        return self.total_cost_tnd
 
     def save(self, *args, **kwargs):
+        if not self.institution_id and self.requester_id:
+            self.institution = getattr(self.requester, "institution", None)
         self.compute_cost_tnd()
         super().save(*args, **kwargs)
